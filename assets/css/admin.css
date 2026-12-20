@@ -1,0 +1,442 @@
+:root {
+  --bg: #0b190e;
+  --card: #14281a;
+  --card-2: #102014;
+  --fg: #efe8d8;
+  --mute: #a7b49f;
+  --line: #2b4332;
+  --ember: #f08a24;
+  --ok: #7fd18b;
+  --bad: #ff8a7a;
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    --bg: #f2ecdc;
+    --card: #fff9ea;
+    --card-2: #ebe3cf;
+    --fg: #10230f;
+    --mute: #55604f;
+    --line: #c8bfa6;
+    --ember: #c45b18;
+    --ok: #1d6b2e;
+    --bad: #b8321f;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font: 17px/1.45 system-ui, -apple-system, 'Segoe UI', sans-serif;
+  padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+}
+
+.wrap {
+  max-width: 920px;
+  margin: 0 auto;
+  padding: 16px;
+}
+
+/* Login */
+.login-card {
+  max-width: 420px;
+  margin: 12vh auto 0;
+  background: var(--card);
+  border: 1.5px solid var(--line);
+  border-radius: 14px;
+  padding: 24px;
+}
+
+.login-card h1 {
+  margin: 0 0 6px;
+  font-size: 24px;
+}
+
+.login-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.remember {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  color: var(--mute);
+  cursor: pointer;
+}
+
+.remember input {
+  width: 20px;
+  height: 20px;
+  min-height: 0;
+  margin: 0;
+}
+
+/* Form controls & buttons */
+input, button, a.btn {
+  font: inherit;
+  color: var(--fg);
+  background: var(--card);
+  border: 1.5px solid var(--line);
+  border-radius: 9px;
+  padding: 9px 13px;
+  min-height: 44px;
+}
+
+button, a.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+button:disabled {
+  opacity: .55;
+  cursor: not-allowed;
+}
+
+button.primary {
+  background: var(--ember);
+  color: #1a0d02;
+  border-color: var(--ember);
+  font-weight: 700;
+}
+
+button.danger {
+  border-color: var(--bad);
+  color: var(--bad);
+}
+
+button.active {
+  background: var(--ok);
+  color: #07190a;
+  border-color: var(--ok);
+  font-weight: 700;
+}
+
+button.paused {
+  background: var(--bad);
+  color: #fff;
+  border-color: var(--bad);
+  font-weight: 700;
+}
+
+button.small, a.btn.small {
+  min-height: 38px;
+  padding: 6px 11px;
+  font-size: 15px;
+}
+
+/* Header */
+.top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.brand h1 {
+  font-size: 22px;
+  margin: 0;
+}
+
+.live {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 14px;
+  color: var(--mute);
+  margin-top: 2px;
+}
+
+.dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--mute);
+  display: inline-block;
+}
+
+.dot.ok {
+  background: var(--ok);
+  box-shadow: 0 0 8px var(--ok);
+}
+
+.dot.err {
+  background: var(--bad);
+}
+
+.toolbar {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 12px 0;
+}
+
+/* Banners */
+.banner {
+  border-radius: 10px;
+  padding: 11px 14px;
+  margin: 10px 0;
+  border: 1.5px solid var(--line);
+  background: var(--card);
+  font-size: 15px;
+}
+
+.banner.err {
+  border-color: var(--bad);
+  color: var(--bad);
+}
+
+.banner.warn {
+  border-color: var(--ember);
+}
+
+.banner[hidden] {
+  display: none;
+}
+
+/* Stats */
+.stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin: 12px 0;
+}
+
+.stat {
+  background: var(--card);
+  border: 1.5px solid var(--line);
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+
+.stat b {
+  display: block;
+  font-size: 22px;
+  line-height: 1.2;
+}
+
+.stat span {
+  font-size: 13px;
+  color: var(--mute);
+}
+
+.stat.alert {
+  border-color: var(--ember);
+}
+
+.stat.alert b {
+  color: var(--ember);
+}
+
+@media (max-width: 560px) {
+  .stats {
+    grid-template-columns: 1fr 1fr;
+  }
+  .stats .stat:last-child {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Tabs & filters */
+.tabs {
+  display: flex;
+  gap: 8px;
+  margin: 14px 0 8px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+}
+
+.tabs button[aria-pressed="true"] {
+  background: var(--fg);
+  color: var(--bg);
+  border-color: var(--fg);
+  font-weight: 700;
+}
+
+.filters {
+  display: flex;
+  gap: 6px;
+  margin: 0 0 14px;
+  overflow-x: auto;
+}
+
+.filters button[aria-pressed="true"] {
+  background: var(--card-2);
+  border-color: var(--ember);
+  color: var(--ember);
+  font-weight: 600;
+}
+
+/* Order cards */
+.card {
+  background: var(--card);
+  border: 2px solid var(--line);
+  border-radius: 14px;
+  padding: 15px;
+  margin-bottom: 12px;
+}
+
+.card.new {
+  border-color: var(--ember);
+}
+
+.card.confirmed {
+  border-color: var(--ok);
+}
+
+.card.cancelled {
+  opacity: .75;
+}
+
+.card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.card-title {
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.ref {
+  display: inline-block;
+  margin-right: 6px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: var(--card-2);
+  border: 1px solid var(--line);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 14px;
+}
+
+.when {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--ember);
+}
+
+.card-body {
+  white-space: pre-wrap;
+  background: var(--card-2);
+  border-radius: 9px;
+  padding: 10px 12px;
+  margin: 10px 0;
+  font: inherit;
+  font-size: 16px;
+}
+
+.note-line {
+  margin: 6px 0;
+  color: var(--ember);
+  font-weight: 600;
+  font-size: 15px;
+}
+
+.total {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--ok);
+  margin: 6px 0;
+}
+
+.meta {
+  color: var(--mute);
+  font-size: 14px;
+  margin-top: 4px;
+}
+
+.contact-row, .actions-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+
+.contact-row a.btn {
+  color: var(--ember);
+  border-color: var(--line);
+  font-weight: 600;
+}
+
+.muted {
+  color: var(--mute);
+  font-size: 15px;
+}
+
+.err-text {
+  color: var(--bad);
+  font-size: 15px;
+  margin: 6px 0 0;
+}
+
+/* Ticket d'impression (58/80mm ou A4) */
+#print-ticket {
+  display: none;
+}
+
+@media print {
+  body {
+    background: #fff !important;
+    color: #000 !important;
+    padding: 0;
+    font: 14px/1.4 monospace;
+  }
+
+  .wrap {
+    display: none !important;
+  }
+
+  #print-ticket {
+    display: block !important;
+    width: 100%;
+    max-width: 76mm;
+    margin: 0 auto;
+    padding: 6mm 4mm;
+    color: #000;
+  }
+
+  #print-ticket h2 {
+    margin: 0 0 4px;
+    font-size: 18px;
+    text-align: center;
+  }
+
+  #print-ticket .p-sub {
+    text-align: center;
+    border-bottom: 1px dashed #000;
+    padding-bottom: 6px;
+    margin-bottom: 8px;
+  }
+
+  #print-ticket pre {
+    white-space: pre-wrap;
+    font: inherit;
+    margin: 8px 0;
+    border-top: 1px dashed #000;
+    border-bottom: 1px dashed #000;
+    padding: 8px 0;
+  }
+
+  #print-ticket .p-total {
+    font-size: 16px;
+    font-weight: 700;
+    margin: 8px 0;
+  }
+}

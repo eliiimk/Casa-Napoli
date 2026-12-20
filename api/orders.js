@@ -1,38 +1,255 @@
-const U=process.env.UPSTASH_REDIS_REST_URL||process.env.KV_REST_API_URL;
-const T=process.env.UPSTASH_REDIS_REST_TOKEN||process.env.KV_REST_API_TOKEN;
-async function r(c){const x=await fetch(U,{method:'POST',headers:{Authorization:'Bearer '+T},body:JSON.stringify(c)});const j=await x.json();if(j.error)throw new Error(j.error);return j.result}
-const s=(v,n)=>String(v==null?'':v).slice(0,n);
-module.exports=async(req,res)=>{
-  res.setHeader('Cache-Control','no-store');
-  try{
-    if(!U||!T)return res.status(500).json({error:'storage'});
-    if(req.method==='POST'){
-      const ip=s((req.headers['x-forwarded-for']||'x').split(',')[0],64),k='rl:'+ip;
-      const n=await r(['INCR',k]);if(n===1)await r(['EXPIRE',k,3600]);
-      if(n>20)return res.status(429).json({error:'rate'});
-      const b=req.body||{};
-      if(!b.nom||!b.tel||!b.date||!b.heure)return res.status(400).json({error:'invalid'});
-      const id=Date.now().toString(36)+Math.random().toString(36).slice(2,6);
-      const o={id,t:Date.now(),status:'new',type:b.type==='order'?'order':'resa',nom:s(b.nom,60),tel:s(b.tel,25),date:s(b.date,10),heure:s(b.heure,5),note:s(b.note,300),text:s(b.text,3000),total:Math.round(Number(b.total)*100)/100||0};
-      await r(['HSET','orders',id,JSON.stringify(o)]);
-      return res.status(200).json({ok:true});
+'use strict';
+
+const MENU = require('../assets/js/menu-data.js');
+const {
+  isStorageConfigured,
+  redis,
+  cleanStr,
+  parseBody,
+  isAdminAuthorized,
+  checkRateLimit,
+  getSettings,
+  formatEur,
+  notifyTelegram,
+  setCommonHeaders
+} = require('./_lib/store');
+
+const VALID_STATUSES = ['new', 'confirmed', 'done', 'cancelled'];
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const TIME_RE = /^\d{2}:\d{2}$/;
+
+// Index des plats commandables pour recalculer le total côté serveur
+const MENU_INDEX = new Map();
+MENU.order.forEach((catId) => {
+  const cat = MENU.categories[catId];
+  if (!cat || !cat.orderable) return;
+  cat.items.forEach((item) => {
+    MENU_INDEX.set(item.id, {
+      id: item.id,
+      category: cat.label,
+      name: item.name,
+      price: Number(item.price)
+    });
+  });
+});
+
+function buildOrderFromItems(rawItems) {
+  if (!Array.isArray(rawItems) || rawItems.length === 0) return null;
+  const items = [];
+  let totalCents = 0;
+
+  for (const entry of rawItems.slice(0, 50)) {
+    if (!entry || typeof entry !== 'object') continue;
+    const itemId = cleanStr(entry.id, 40);
+    const catalogItem = MENU_INDEX.get(itemId);
+    const qty = Math.floor(Number(entry.qty));
+    if (!catalogItem || !Number.isFinite(qty) || qty <= 0 || qty > 30) continue;
+
+    const lineCents = Math.round(catalogItem.price * 100) * qty;
+    totalCents += lineCents;
+    items.push({
+      id: catalogItem.id,
+      category: catalogItem.category,
+      name: catalogItem.name,
+      qty,
+      unitPrice: catalogItem.price,
+      lineTotal: lineCents / 100
+    });
+  }
+
+  if (!items.length) return null;
+  const lines = items.map(
+    (it) => it.qty + ' x ' + it.category + ' ' + it.name + ' (' + formatEur(it.lineTotal) + ')'
+  );
+  return {
+    items,
+    text: lines.join('\n'),
+    total: totalCents / 100
+  };
+}
+
+function generateFallbackId() {
+  return Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+}
+
+module.exports = async (req, res) => {
+  setCommonHeaders(res);
+
+  if (req.method === 'OPTIONS') {
+    return res.status(204).end();
+  }
+
+  if (!isStorageConfigured()) {
+    return res.status(500).json({
+      error: 'storage',
+      message: 'Stockage non configuré. Vérifiez UPSTASH_REDIS_REST_URL et UPSTASH_REDIS_REST_TOKEN sur Vercel.'
+    });
+  }
+
+  try {
+    // Création publique d'une commande ou réservation
+    if (req.method === 'POST') {
+      const allowed = await checkRateLimit(req, 'orders', 20, 3600);
+      if (!allowed) {
+        return res.status(429).json({
+          error: 'rate',
+          message: 'Trop de demandes envoyées. Merci de réessayer plus tard ou de nous appeler.'
+        });
+      }
+
+      const settings = await getSettings();
+      if (!settings.acceptingOrders) {
+        return res.status(503).json({
+          error: 'paused',
+          message: settings.pauseMessage
+        });
+      }
+
+      const body = parseBody(req);
+      const type = body.type === 'order' ? 'order' : 'resa';
+      const nom = cleanStr(body.nom, 60);
+      const tel = cleanStr(body.tel, 25);
+      const date = cleanStr(body.date, 10);
+      const heure = cleanStr(body.heure, 5);
+      const note = cleanStr(body.note, 300);
+
+      const digits = tel.replace(/\D/g, '');
+      if (!nom || digits.length < 8 || !DATE_RE.test(date) || !TIME_RE.test(heure)) {
+        return res.status(400).json({
+          error: 'invalid',
+          message: 'Merci de vérifier vos coordonnées, la date et l’heure.'
+        });
+      }
+
+      let orderPayload;
+      if (type === 'order') {
+        const computed = buildOrderFromItems(body.items);
+        if (!computed) {
+          return res.status(400).json({
+            error: 'empty_cart',
+            message: 'Ajoutez au moins un plat valide à votre commande.'
+          });
+        }
+        orderPayload = {
+          items: computed.items,
+          text: computed.text,
+          total: computed.total,
+          personnes: null
+        };
+      } else {
+        const personnes = Math.min(20, Math.max(1, Math.floor(Number(body.personnes)) || 1));
+        orderPayload = {
+          items: [],
+          text: 'Table pour ' + personnes + (personnes > 1 ? ' personnes' : ' personne'),
+          total: 0,
+          personnes
+        };
+      }
+
+      const id = generateFallbackId();
+      const seq = await redis(['INCR', 'order_seq']);
+      const ref = '#CN-' + (100 + Number(seq || 0));
+
+      const record = {
+        id,
+        ref,
+        t: Date.now(),
+        status: 'new',
+        type,
+        nom,
+        tel,
+        date,
+        heure,
+        note,
+        personnes: orderPayload.personnes,
+        items: orderPayload.items,
+        text: orderPayload.text,
+        total: orderPayload.total
+      };
+
+      await redis(['HSET', 'orders', id, JSON.stringify(record)]);
+      await notifyTelegram(record);
+
+      return res.status(200).json({
+        ok: true,
+        id: record.id,
+        ref: record.ref,
+        total: record.total,
+        type: record.type
+      });
     }
-    if(!process.env.ADMIN_PASSWORD||req.headers['x-admin-password']!==process.env.ADMIN_PASSWORD)return res.status(401).json({error:'auth'});
-    if(req.method==='GET'){
-      const a=(await r(['HGETALL','orders']))||[],L=[];
-      for(let i=1;i<a.length;i+=2)L.push(JSON.parse(a[i]));
-      L.sort((x,y)=>y.t-x.t);
-      return res.status(200).json(L.slice(0,300));
+
+    // Toutes les autres routes nécessitent le mot de passe admin
+    if (!process.env.ADMIN_PASSWORD) {
+      return res.status(500).json({
+        error: 'config',
+        message: 'Variable ADMIN_PASSWORD manquante sur Vercel.'
+      });
     }
-    if(req.method==='PATCH'){
-      const{id,status}=req.body||{};
-      if(!['new','confirmed','done','cancelled'].includes(status))return res.status(400).json({error:'invalid'});
-      const v=await r(['HGET','orders',s(id,30)]);
-      if(!v)return res.status(404).json({error:'notfound'});
-      const o=JSON.parse(v);o.status=status;
-      await r(['HSET','orders',o.id,JSON.stringify(o)]);
-      return res.status(200).json({ok:true});
+
+    if (!isAdminAuthorized(req)) {
+      return res.status(401).json({
+        error: 'auth',
+        message: 'Mot de passe incorrect.'
+      });
     }
-    res.status(405).json({error:'method'});
-  }catch(e){res.status(500).json({error:'server'})}
+
+    if (req.method === 'GET') {
+      const raw = await redis(['HGETALL', 'orders']);
+      const list = [];
+      if (Array.isArray(raw)) {
+        for (let i = 1; i < raw.length; i += 2) {
+          try {
+            const parsed = JSON.parse(raw[i]);
+            if (parsed && parsed.id) list.push(parsed);
+          } catch (_) {
+            // Ignorer une entrée corrompue sans bloquer tout le tableau de bord
+          }
+        }
+      }
+      list.sort((a, b) => (b.t || 0) - (a.t || 0));
+      return res.status(200).json(list.slice(0, 300));
+    }
+
+    if (req.method === 'PATCH') {
+      const body = parseBody(req);
+      const id = cleanStr(body.id, 40);
+      const status = cleanStr(body.status, 20);
+      if (!id || !VALID_STATUSES.includes(status)) {
+        return res.status(400).json({ error: 'invalid', message: 'Statut invalide.' });
+      }
+
+      const raw = await redis(['HGET', 'orders', id]);
+      if (!raw) {
+        return res.status(404).json({ error: 'notfound', message: 'Commande introuvable.' });
+      }
+
+      const order = JSON.parse(raw);
+      order.status = status;
+      order.updatedAt = Date.now();
+      await redis(['HSET', 'orders', order.id, JSON.stringify(order)]);
+      return res.status(200).json({ ok: true, status: order.status });
+    }
+
+    if (req.method === 'DELETE') {
+      const body = parseBody(req);
+      const id = cleanStr(body.id || (req.query && req.query.id), 40);
+      if (!id) {
+        return res.status(400).json({ error: 'invalid', message: 'Identifiant manquant.' });
+      }
+      const deleted = await redis(['HDEL', 'orders', id]);
+      if (!deleted) {
+        return res.status(404).json({ error: 'notfound', message: 'Commande introuvable.' });
+      }
+      return res.status(200).json({ ok: true });
+    }
+
+    return res.status(405).json({ error: 'method', message: 'Méthode non autorisée.' });
+  } catch (err) {
+    console.error('api/orders error:', err);
+    return res.status(500).json({
+      error: 'server',
+      message: 'Erreur serveur temporaire.'
+    });
+  }
 };

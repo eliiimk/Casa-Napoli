@@ -1,0 +1,721 @@
+(function () {
+  'use strict';
+
+  var STORAGE_KEY = 'casa_napoli_admin_pw';
+  var SOUND_KEY = 'casa_napoli_admin_sound';
+  var REFRESH_MS = 12000;
+  var REMINDER_MS = 30000;
+
+  var TABS = [
+    ['new', 'À traiter'],
+    ['confirmed', 'Confirmées'],
+    ['done', 'Terminées']
+  ];
+
+  var FILTERS = [
+    ['all', 'Tout'],
+    ['order', 'Commandes'],
+    ['resa', 'Réservations']
+  ];
+
+  var state = {
+    pw: localStorage.getItem(STORAGE_KEY) || sessionStorage.getItem(STORAGE_KEY) || '',
+    tab: 'new',
+    filter: 'all',
+    orders: [],
+    acceptingOrders: true,
+    seenNewIds: null,
+    soundEnabled: localStorage.getItem(SOUND_KEY) === '1',
+    wakeLock: null,
+    audioCtx: null,
+    loading: false,
+    busyIds: {}
+  };
+
+  function $(id) {
+    return document.getElementById(id);
+  }
+
+  function eur(amount) {
+    return Number(amount || 0).toFixed(2).replace('.', ',') + ' €';
+  }
+
+  function formatDateFr(dateStr) {
+    if (!dateStr) return '';
+    return dateStr.split('-').reverse().join('/');
+  }
+
+  function todayParisStr() {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris' }).format(new Date());
+  }
+
+  function normalizePhoneDigits(tel) {
+    return String(tel || '').replace(/[^\d+]/g, '');
+  }
+
+  function toWhatsAppNumber(tel) {
+    var digits = String(tel || '').replace(/\D/g, '');
+    if (digits.startsWith('0') && digits.length === 10) {
+      return '33' + digits.slice(1);
+    }
+    if (digits.startsWith('33') && digits.length >= 11) {
+      return digits;
+    }
+    return '';
+  }
+
+  function buildConfirmMessage(order) {
+    var ref = order.ref ? ' ' + order.ref : '';
+    var dateFr = formatDateFr(order.date);
+    if (order.type === 'order') {
+      return 'Bonjour ' + order.nom + ', Casa Napoli confirme votre commande' + ref +
+        ' pour le ' + dateFr + ' à ' + order.heure + ' (' + eur(order.total) + ' à la caisse). À tout à l’heure !';
+    }
+    return 'Bonjour ' + order.nom + ', Casa Napoli confirme votre réservation' + ref +
+      ' pour ' + (order.personnes || '?') + ' pers. le ' + dateFr + ' à ' + order.heure + '. À bientôt !';
+  }
+
+  // Sonnette cuisine (triple carillon doux et audible)
+  function playBell() {
+    try {
+      var AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      state.audioCtx = state.audioCtx || new AudioCtx();
+      if (state.audioCtx.state === 'suspended') state.audioCtx.resume();
+      var now = state.audioCtx.currentTime;
+      [
+        { t: 0, freq: 880 },
+        { t: 0.2, freq: 1175 },
+        { t: 0.42, freq: 880 }
+      ].forEach(function (note) {
+        var osc = state.audioCtx.createOscillator();
+        var gain = state.audioCtx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.value = note.freq;
+        gain.gain.setValueAtTime(0.001, now + note.t);
+        gain.gain.exponentialRampToValueAtTime(0.28, now + note.t + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + note.t + 0.25);
+        osc.connect(gain);
+        gain.connect(state.audioCtx.destination);
+        osc.start(now + note.t);
+        osc.stop(now + note.t + 0.28);
+      });
+    } catch (_) {}
+  }
+
+  function alertNewOrder(order) {
+    if (state.soundEnabled) playBell();
+    if (navigator.vibrate) {
+      try { navigator.vibrate([220, 100, 220]); } catch (_) {}
+    }
+    if ('Notification' in window && Notification.permission === 'granted' && order) {
+      try {
+        var title = order.type === 'order' ? 'Nouvelle commande ' + (order.ref || '') : 'Nouvelle réservation';
+        new Notification(title, {
+          body: order.nom + ' · ' + formatDateFr(order.date) + ' à ' + order.heure
+        });
+      } catch (_) {}
+    }
+  }
+
+  // Wake Lock pour garder la tablette / le téléphone allumé au comptoir
+  function updateWakeButton() {
+    var btn = $('btn-wake');
+    if (!btn) return;
+    if (!('wakeLock' in navigator)) {
+      btn.hidden = true;
+      return;
+    }
+    var active = Boolean(state.wakeLock);
+    btn.classList.toggle('active', active);
+    btn.textContent = active ? '☀ Écran verrouillé actif' : '☀ Garder allumé';
+  }
+
+  function toggleWakeLock() {
+    if (!('wakeLock' in navigator)) return;
+    if (state.wakeLock) {
+      state.wakeLock.release().catch(function () {});
+      state.wakeLock = null;
+      updateWakeButton();
+      return;
+    }
+    navigator.wakeLock.request('screen')
+      .then(function (lock) {
+        state.wakeLock = lock;
+        lock.addEventListener('release', function () {
+          state.wakeLock = null;
+          updateWakeButton();
+        });
+        updateWakeButton();
+      })
+      .catch(function () {
+        showBanner('Impossible de garder l’écran allumé sur cet appareil.', 'warn');
+      });
+  }
+
+  function updateSoundButton() {
+    var btn = $('btn-sound');
+    if (!btn) return;
+    btn.classList.toggle('active', state.soundEnabled);
+    btn.textContent = state.soundEnabled ? '🔔 Son activé' : '🔕 Activer le son';
+  }
+
+  function updatePauseButton() {
+    var btn = $('btn-pause');
+    if (!btn) return;
+    if (state.acceptingOrders) {
+      btn.classList.remove('paused');
+      btn.textContent = '⏸ Pause commandes';
+    } else {
+      btn.classList.add('paused');
+      btn.textContent = '▶ Reprendre commandes';
+    }
+    var pauseBanner = $('pause-banner');
+    if (pauseBanner) pauseBanner.hidden = state.acceptingOrders;
+  }
+
+  function setLiveStatus(ok, text) {
+    var dot = $('live-dot');
+    var label = $('live-text');
+    if (dot) {
+      dot.className = 'dot ' + (ok ? 'ok' : 'err');
+    }
+    if (label) label.textContent = text;
+  }
+
+  function showBanner(msg, kind) {
+    var el = $('app-banner');
+    if (!el) return;
+    if (!msg) {
+      el.hidden = true;
+      el.textContent = '';
+      return;
+    }
+    el.className = 'banner ' + (kind || 'err');
+    el.textContent = msg;
+    el.hidden = false;
+  }
+
+  function api(path, method, body) {
+    return fetch(path, {
+      method: method,
+      headers: {
+        'Content-Type': 'application/json',
+        'x-admin-password': state.pw
+      },
+      body: body ? JSON.stringify(body) : undefined
+    });
+  }
+
+  function savePassword(pw, remember) {
+    state.pw = pw;
+    localStorage.removeItem(STORAGE_KEY);
+    sessionStorage.removeItem(STORAGE_KEY);
+    if (remember) {
+      localStorage.setItem(STORAGE_KEY, pw);
+    } else {
+      sessionStorage.setItem(STORAGE_KEY, pw);
+    }
+  }
+
+  function clearPassword() {
+    state.pw = '';
+    localStorage.removeItem(STORAGE_KEY);
+    sessionStorage.removeItem(STORAGE_KEY);
+  }
+
+  function showLogin(errMsg) {
+    $('login').hidden = false;
+    $('app').hidden = true;
+    $('err').textContent = errMsg || '';
+  }
+
+  function showApp() {
+    $('login').hidden = true;
+    $('app').hidden = false;
+  }
+
+  function matchesTab(order, tab) {
+    if (tab === 'done') return order.status === 'done' || order.status === 'cancelled';
+    return order.status === tab;
+  }
+
+  function matchesFilter(order) {
+    if (state.filter === 'all') return true;
+    return order.type === state.filter;
+  }
+
+  function printOrder(order) {
+    var box = $('print-ticket');
+    if (!box) return;
+    box.textContent = '';
+
+    var title = document.createElement('h2');
+    title.textContent = 'CASA NAPOLI TRAPPES';
+    box.appendChild(title);
+
+    var sub = document.createElement('div');
+    sub.className = 'p-sub';
+    sub.textContent = (order.type === 'order' ? 'COMMANDE' : 'RÉSERVATION') +
+      (order.ref ? ' ' + order.ref : '') +
+      '\nPour : ' + formatDateFr(order.date) + ' à ' + order.heure;
+    box.appendChild(sub);
+
+    var client = document.createElement('div');
+    client.textContent = 'Client : ' + order.nom + '\nTél : ' + order.tel;
+    client.style.whiteSpace = 'pre-wrap';
+    box.appendChild(client);
+
+    var pre = document.createElement('pre');
+    pre.textContent = order.text + (order.note ? '\n\nRemarque : ' + order.note : '');
+    box.appendChild(pre);
+
+    if (order.type === 'order') {
+      var tot = document.createElement('div');
+      tot.className = 'p-total';
+      tot.textContent = 'TOTAL : ' + eur(order.total) + ' (caisse)';
+      box.appendChild(tot);
+    }
+
+    var foot = document.createElement('div');
+    foot.style.fontSize = '12px';
+    foot.textContent = 'Reçu le ' + new Date(order.t).toLocaleString('fr-FR');
+    box.appendChild(foot);
+
+    window.print();
+  }
+
+  function setStatus(id, nextStatus) {
+    state.busyIds[id] = true;
+    renderList();
+    api('/api/orders', 'PATCH', { id: id, status: nextStatus })
+      .then(function (res) {
+        return res.json().catch(function () { return {}; }).then(function (data) {
+          if (!res.ok) throw new Error(data.message || 'Impossible de modifier le statut.');
+          return data;
+        });
+      })
+      .then(function () {
+        showBanner('');
+        loadOrders();
+      })
+      .catch(function (err) {
+        showBanner(err.message || 'Erreur lors de la mise à jour.', 'err');
+      })
+      .finally(function () {
+        delete state.busyIds[id];
+        renderList();
+      });
+  }
+
+  function deleteOrder(id) {
+    if (!window.confirm('Supprimer définitivement cette fiche ?')) return;
+    state.busyIds[id] = true;
+    renderList();
+    api('/api/orders', 'DELETE', { id: id })
+      .then(function (res) {
+        return res.json().catch(function () { return {}; }).then(function (data) {
+          if (!res.ok) throw new Error(data.message || 'Suppression impossible.');
+          return data;
+        });
+      })
+      .then(function () {
+        showBanner('');
+        loadOrders();
+      })
+      .catch(function (err) {
+        showBanner(err.message || 'Erreur lors de la suppression.', 'err');
+      })
+      .finally(function () {
+        delete state.busyIds[id];
+        renderList();
+      });
+  }
+
+  function makeBtn(label, opts) {
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.textContent = label;
+    if (opts && opts.className) btn.className = opts.className;
+    if (opts && opts.disabled) btn.disabled = true;
+    if (opts && opts.onClick) btn.addEventListener('click', opts.onClick);
+    return btn;
+  }
+
+  function renderCard(order) {
+    var isBusy = Boolean(state.busyIds[order.id]);
+    var card = document.createElement('article');
+    card.className = 'card ' + order.status;
+
+    var head = document.createElement('div');
+    head.className = 'card-head';
+
+    var title = document.createElement('div');
+    title.className = 'card-title';
+    if (order.ref) {
+      var ref = document.createElement('span');
+      ref.className = 'ref';
+      ref.textContent = order.ref;
+      title.appendChild(ref);
+    }
+    title.append((order.type === 'order' ? '🛍 Commande · ' : '🍽 Réservation · ') + order.nom);
+
+    var when = document.createElement('div');
+    when.className = 'when';
+    when.textContent = formatDateFr(order.date) + ' à ' + order.heure;
+
+    head.appendChild(title);
+    head.appendChild(when);
+    card.appendChild(head);
+
+    var body = document.createElement('pre');
+    body.className = 'card-body';
+    body.textContent = order.text;
+    card.appendChild(body);
+
+    if (order.note) {
+      var note = document.createElement('div');
+      note.className = 'note-line';
+      note.textContent = 'Remarque : ' + order.note;
+      card.appendChild(note);
+    }
+
+    if (order.type === 'order') {
+      var total = document.createElement('div');
+      total.className = 'total';
+      total.textContent = 'Total : ' + eur(order.total) + ' (à payer à la caisse)';
+      card.appendChild(total);
+    }
+
+    var meta = document.createElement('div');
+    meta.className = 'meta';
+    var recTime = new Date(order.t).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+    meta.textContent = 'Reçu à ' + recTime + (order.status === 'cancelled' ? ' · annulée' : '');
+    card.appendChild(meta);
+
+    // Contacts rapides client
+    var contacts = document.createElement('div');
+    contacts.className = 'contact-row';
+
+    var telHref = 'tel:' + normalizePhoneDigits(order.tel);
+    var callLink = document.createElement('a');
+    callLink.className = 'btn small';
+    callLink.href = telHref;
+    callLink.textContent = '📞 ' + order.tel;
+    contacts.appendChild(callLink);
+
+    var confirmMsg = buildConfirmMessage(order);
+    var smsLink = document.createElement('a');
+    smsLink.className = 'btn small';
+    smsLink.href = 'sms:' + normalizePhoneDigits(order.tel) + '?body=' + encodeURIComponent(confirmMsg);
+    smsLink.textContent = '💬 SMS confirmation';
+    contacts.appendChild(smsLink);
+
+    var waNum = toWhatsAppNumber(order.tel);
+    if (waNum) {
+      var waLink = document.createElement('a');
+      waLink.className = 'btn small';
+      waLink.href = 'https://wa.me/' + waNum + '?text=' + encodeURIComponent(confirmMsg);
+      waLink.target = '_blank';
+      waLink.rel = 'noopener';
+      waLink.textContent = 'WhatsApp';
+      contacts.appendChild(waLink);
+    }
+
+    contacts.appendChild(makeBtn('🖨 Imprimer', {
+      className: 'small',
+      onClick: function () { printOrder(order); }
+    }));
+
+    card.appendChild(contacts);
+
+    // Actions de statut
+    var actions = document.createElement('div');
+    actions.className = 'actions-row';
+
+    if (order.status === 'new') {
+      actions.appendChild(makeBtn('✓ Confirmer', {
+        className: 'primary',
+        disabled: isBusy,
+        onClick: function () { setStatus(order.id, 'confirmed'); }
+      }));
+      actions.appendChild(makeBtn('Annuler', {
+        className: 'danger',
+        disabled: isBusy,
+        onClick: function () { setStatus(order.id, 'cancelled'); }
+      }));
+    } else if (order.status === 'confirmed') {
+      actions.appendChild(makeBtn('✓ Terminé', {
+        className: 'primary',
+        disabled: isBusy,
+        onClick: function () { setStatus(order.id, 'done'); }
+      }));
+      actions.appendChild(makeBtn('Annuler', {
+        className: 'danger',
+        disabled: isBusy,
+        onClick: function () { setStatus(order.id, 'cancelled'); }
+      }));
+    } else {
+      actions.appendChild(makeBtn('Remettre à traiter', {
+        disabled: isBusy,
+        onClick: function () { setStatus(order.id, 'new'); }
+      }));
+      actions.appendChild(makeBtn('Supprimer', {
+        className: 'danger',
+        disabled: isBusy,
+        onClick: function () { deleteOrder(order.id); }
+      }));
+    }
+
+    card.appendChild(actions);
+    return card;
+  }
+
+  function renderStats() {
+    var today = todayParisStr();
+    var newCount = state.orders.filter(function (o) { return o.status === 'new'; }).length;
+    var confirmedToday = state.orders.filter(function (o) {
+      return o.status === 'confirmed' && o.date === today;
+    }).length;
+    var revenueToday = state.orders
+      .filter(function (o) {
+        return o.type === 'order' && o.status !== 'cancelled' && o.date === today;
+      })
+      .reduce(function (sum, o) { return sum + Number(o.total || 0); }, 0);
+
+    $('stat-new').textContent = String(newCount);
+    $('stat-new-box').classList.toggle('alert', newCount > 0);
+    $('stat-confirmed').textContent = String(confirmedToday);
+    $('stat-revenue').textContent = eur(revenueToday);
+  }
+
+  function renderTabs() {
+    var tabsEl = $('tabs');
+    tabsEl.textContent = '';
+    TABS.forEach(function (pair) {
+      var id = pair[0];
+      var label = pair[1];
+      var count = state.orders.filter(function (o) {
+        return matchesTab(o, id) && matchesFilter(o);
+      }).length;
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = label + ' (' + count + ')';
+      btn.setAttribute('aria-pressed', state.tab === id ? 'true' : 'false');
+      btn.addEventListener('click', function () {
+        state.tab = id;
+        renderTabs();
+        renderList();
+      });
+      tabsEl.appendChild(btn);
+    });
+
+    var filtersEl = $('filters');
+    filtersEl.textContent = '';
+    FILTERS.forEach(function (pair) {
+      var id = pair[0];
+      var label = pair[1];
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'small';
+      btn.textContent = label;
+      btn.setAttribute('aria-pressed', state.filter === id ? 'true' : 'false');
+      btn.addEventListener('click', function () {
+        state.filter = id;
+        renderTabs();
+        renderList();
+      });
+      filtersEl.appendChild(btn);
+    });
+  }
+
+  function renderList() {
+    var listEl = $('list');
+    listEl.textContent = '';
+    var filtered = state.orders.filter(function (o) {
+      return matchesTab(o, state.tab) && matchesFilter(o);
+    });
+
+    if (!filtered.length) {
+      var empty = document.createElement('p');
+      empty.className = 'muted';
+      empty.textContent = 'Rien ici pour le moment.';
+      listEl.appendChild(empty);
+      return;
+    }
+
+    filtered.forEach(function (order) {
+      listEl.appendChild(renderCard(order));
+    });
+  }
+
+  function renderAll() {
+    renderStats();
+    renderTabs();
+    renderList();
+    updatePauseButton();
+    var newCount = state.orders.filter(function (o) { return o.status === 'new'; }).length;
+    document.title = (newCount ? '(' + newCount + ') ' : '') + 'Casa Napoli – Admin';
+  }
+
+  function loadSettings() {
+    return api('/api/settings', 'GET')
+      .then(function (res) { return res.ok ? res.json() : null; })
+      .then(function (data) {
+        if (!data) return;
+        state.acceptingOrders = data.acceptingOrders !== false;
+        updatePauseButton();
+      })
+      .catch(function () {});
+  }
+
+  function togglePauseOrders() {
+    var next = !state.acceptingOrders;
+    var btn = $('btn-pause');
+    btn.disabled = true;
+    api('/api/settings', 'PATCH', { acceptingOrders: next })
+      .then(function (res) {
+        return res.json().catch(function () { return {}; }).then(function (data) {
+          if (!res.ok) throw new Error(data.message || 'Impossible de modifier le mode pause.');
+          return data;
+        });
+      })
+      .then(function (data) {
+        state.acceptingOrders = data.acceptingOrders !== false;
+        updatePauseButton();
+        showBanner('');
+      })
+      .catch(function (err) {
+        showBanner(err.message || 'Erreur lors du changement de statut.', 'err');
+      })
+      .finally(function () {
+        btn.disabled = false;
+      });
+  }
+
+  function loadOrders() {
+    if (!state.pw || state.loading) return;
+    state.loading = true;
+
+    api('/api/orders', 'GET')
+      .then(function (res) {
+        if (res.status === 401) {
+          clearPassword();
+          showLogin('Mot de passe incorrect.');
+          return null;
+        }
+        return res.json().catch(function () { return null; }).then(function (data) {
+          if (!res.ok) {
+            throw new Error((data && data.message) || 'Erreur serveur (' + res.status + ').');
+          }
+          return data;
+        });
+      })
+      .then(function (data) {
+        if (!data) return;
+        showApp();
+        showBanner('');
+
+        var currentNewIds = new Set();
+        var newlyArrived = null;
+        data.forEach(function (order) {
+          if (order.status === 'new') {
+            currentNewIds.add(order.id);
+            if (state.seenNewIds && !state.seenNewIds.has(order.id)) {
+              newlyArrived = order;
+            }
+          }
+        });
+        if (newlyArrived) alertNewOrder(newlyArrived);
+        state.seenNewIds = currentNewIds;
+
+        state.orders = data;
+        renderAll();
+
+        var timeLabel = new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        setLiveStatus(true, 'En direct · ' + timeLabel);
+      })
+      .catch(function (err) {
+        var msg = (err && err.message) || 'Connexion impossible au serveur.';
+        if ($('app').hidden) {
+          $('err').textContent = msg;
+        } else {
+          showBanner(msg, 'err');
+        }
+        setLiveStatus(false, 'Hors ligne / erreur');
+      })
+      .finally(function () {
+        state.loading = false;
+      });
+  }
+
+  // Événements UI
+  $('login-form').addEventListener('submit', function (event) {
+    event.preventDefault();
+    var value = $('pw').value;
+    if (!value) return;
+    savePassword(value, $('remember').checked);
+    $('err').textContent = '';
+    loadOrders();
+    loadSettings();
+  });
+
+  $('btn-refresh').addEventListener('click', function () {
+    loadOrders();
+    loadSettings();
+  });
+
+  $('btn-sound').addEventListener('click', function () {
+    state.soundEnabled = !state.soundEnabled;
+    localStorage.setItem(SOUND_KEY, state.soundEnabled ? '1' : '0');
+    updateSoundButton();
+    if (state.soundEnabled) {
+      playBell();
+      if ('Notification' in window && Notification.permission === 'default') {
+        Notification.requestPermission().catch(function () {});
+      }
+    }
+  });
+
+  $('btn-wake').addEventListener('click', toggleWakeLock);
+  $('btn-pause').addEventListener('click', togglePauseOrders);
+
+  $('btn-logout').addEventListener('click', function () {
+    clearPassword();
+    state.orders = [];
+    state.seenNewIds = null;
+    $('pw').value = '';
+    showLogin('');
+  });
+
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden && !$('app').hidden) {
+      loadOrders();
+      if (state.wakeLock === null && $('btn-wake').classList.contains('active')) {
+        toggleWakeLock();
+      }
+    }
+  });
+
+  updateSoundButton();
+  updateWakeButton();
+
+  if (state.pw) {
+    loadOrders();
+    loadSettings();
+  } else {
+    showLogin('');
+  }
+
+  // Actualisation automatique toutes les 12 secondes
+  setInterval(function () {
+    if (!$('app').hidden) loadOrders();
+  }, REFRESH_MS);
+
+  // Rappel sonore toutes les 30s tant qu'il reste une commande "À traiter"
+  setInterval(function () {
+    if ($('app').hidden || !state.soundEnabled) return;
+    var hasNew = state.orders.some(function (o) { return o.status === 'new'; });
+    if (hasNew) playBell();
+  }, REMINDER_MS);
+})();
