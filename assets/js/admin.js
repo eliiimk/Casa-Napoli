@@ -8,7 +8,8 @@
 
   var TABS = [
     ['new', 'À traiter'],
-    ['confirmed', 'Confirmées'],
+    ['confirmed', 'En préparation'],
+    ['ready', 'Prêtes'],
     ['done', 'Terminées']
   ];
 
@@ -66,15 +67,30 @@
     return '';
   }
 
+  function buildTrackUrl(order) {
+    if (!order.id || !order.trackToken) return '';
+    return window.location.origin + '/suivi?id=' + encodeURIComponent(order.id) +
+      '&k=' + encodeURIComponent(order.trackToken);
+  }
+
   function buildConfirmMessage(order) {
     var ref = order.ref ? ' ' + order.ref : '';
     var dateFr = formatDateFr(order.date);
+    var trackUrl = buildTrackUrl(order);
     if (order.type === 'order') {
       return 'Bonjour ' + order.nom + ', Casa Napoli confirme votre commande' + ref +
-        ' pour le ' + dateFr + ' à ' + order.heure + ' (' + eur(order.total) + ' à la caisse). À tout à l’heure !';
+        ' pour le ' + dateFr + ' à ' + order.heure + ' (' + eur(order.total) + ' à la caisse).' +
+        (trackUrl ? ' Suivi en direct : ' + trackUrl : '') + ' À tout à l’heure !';
     }
     return 'Bonjour ' + order.nom + ', Casa Napoli confirme votre réservation' + ref +
       ' pour ' + (order.personnes || '?') + ' pers. le ' + dateFr + ' à ' + order.heure + '. À bientôt !';
+  }
+
+  function buildReadyMessage(order) {
+    var ref = order.ref ? ' ' + order.ref : '';
+    return 'Bonjour ' + order.nom + ', votre commande' + ref +
+      ' chez Casa Napoli est prête ! Vous pouvez venir la récupérer au 71 Av. Paul Vaillant-Couturier (' +
+      eur(order.total) + ' à la caisse). À tout de suite !';
   }
 
   // Alarme continue façon Uber Eats (sonne en boucle jusqu'à confirmation)
@@ -512,21 +528,39 @@
     contacts.appendChild(callLink);
 
     var confirmMsg = buildConfirmMessage(order);
+    var smsLabel = order.status === 'ready' ? '💬 SMS « Prête »' : '💬 SMS confirmation';
+    var activeMsg = order.status === 'ready' ? buildReadyMessage(order) : confirmMsg;
     var smsLink = document.createElement('a');
-    smsLink.className = 'btn small';
-    smsLink.href = 'sms:' + normalizePhoneDigits(order.tel) + '?body=' + encodeURIComponent(confirmMsg);
-    smsLink.textContent = '💬 SMS confirmation';
+    smsLink.className = order.status === 'ready' ? 'btn small ready-btn' : 'btn small';
+    smsLink.href = 'sms:' + normalizePhoneDigits(order.tel) + '?body=' + encodeURIComponent(activeMsg);
+    smsLink.textContent = smsLabel;
     contacts.appendChild(smsLink);
 
     var waNum = toWhatsAppNumber(order.tel);
     if (waNum) {
       var waLink = document.createElement('a');
-      waLink.className = 'btn small';
-      waLink.href = 'https://wa.me/' + waNum + '?text=' + encodeURIComponent(confirmMsg);
+      waLink.className = order.status === 'ready' ? 'btn small ready-btn' : 'btn small';
+      waLink.href = 'https://wa.me/' + waNum + '?text=' + encodeURIComponent(activeMsg);
       waLink.target = '_blank';
       waLink.rel = 'noopener';
-      waLink.textContent = 'WhatsApp';
+      waLink.textContent = order.status === 'ready' ? 'WhatsApp « Prête »' : 'WhatsApp';
       contacts.appendChild(waLink);
+    }
+
+    var trackUrl = buildTrackUrl(order);
+    if (trackUrl) {
+      var copyTrackBtn = makeBtn('🔗 Lien suivi', {
+        className: 'small',
+        onClick: function () {
+          if (navigator.clipboard) {
+            navigator.clipboard.writeText(trackUrl).then(function () {
+              copyTrackBtn.textContent = '✓ Lien copié';
+              setTimeout(function () { copyTrackBtn.textContent = '🔗 Lien suivi'; }, 1800);
+            }).catch(function () {});
+          }
+        }
+      });
+      contacts.appendChild(copyTrackBtn);
     }
 
     contacts.appendChild(makeBtn('🖨 Imprimer', {
@@ -552,15 +586,37 @@
         onClick: function () { setStatus(order.id, 'cancelled'); }
       }));
     } else if (order.status === 'confirmed') {
-      actions.appendChild(makeBtn('✓ Terminé', {
-        className: 'primary',
-        disabled: isBusy,
-        onClick: function () { setStatus(order.id, 'done'); }
-      }));
+      if (order.type === 'order') {
+        actions.appendChild(makeBtn('📣 Commande prête', {
+          className: 'ready-action',
+          disabled: isBusy,
+          onClick: function () { setStatus(order.id, 'ready'); }
+        }));
+        actions.appendChild(makeBtn('✓ Récupérée', {
+          disabled: isBusy,
+          onClick: function () { setStatus(order.id, 'done'); }
+        }));
+      } else {
+        actions.appendChild(makeBtn('✓ Terminé', {
+          className: 'primary',
+          disabled: isBusy,
+          onClick: function () { setStatus(order.id, 'done'); }
+        }));
+      }
       actions.appendChild(makeBtn('Annuler', {
         className: 'danger',
         disabled: isBusy,
         onClick: function () { setStatus(order.id, 'cancelled'); }
+      }));
+    } else if (order.status === 'ready') {
+      actions.appendChild(makeBtn('✓ Récupérée', {
+        className: 'primary',
+        disabled: isBusy,
+        onClick: function () { setStatus(order.id, 'done'); }
+      }));
+      actions.appendChild(makeBtn('Retour préparation', {
+        disabled: isBusy,
+        onClick: function () { setStatus(order.id, 'confirmed'); }
       }));
     } else {
       actions.appendChild(makeBtn('Remettre à traiter', {
@@ -582,7 +638,7 @@
     var today = todayParisStr();
     var newCount = state.orders.filter(function (o) { return o.status === 'new'; }).length;
     var confirmedToday = state.orders.filter(function (o) {
-      return o.status === 'confirmed' && o.date === today;
+      return (o.status === 'confirmed' || o.status === 'ready') && o.date === today;
     }).length;
     var revenueToday = state.orders
       .filter(function (o) {

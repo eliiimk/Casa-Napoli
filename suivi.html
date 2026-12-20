@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Suivi de commande – Casa Napoli Trappes</title>
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Newsreader:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/css/suivi.css">
+</head>
+<body>
+  <main class="wrap">
+    <header class="head">
+      <a class="back" href="/">← Retour à la carte</a>
+      <h1 class="disp">Casa Napoli</h1>
+      <div class="sub">Suivi en direct</div>
+    </header>
+
+    <section class="card" id="loading">
+      <p class="muted">Chargement de votre suivi…</p>
+    </section>
+
+    <section class="card" id="empty" hidden>
+      <h2>Aucun suivi en cours</h2>
+      <p class="muted">Ouvrez le lien reçu juste après votre commande pour suivre sa préparation en temps réel.</p>
+      <a class="btn primary" href="/">Voir la carte et commander</a>
+    </section>
+
+    <section id="tracker" hidden>
+      <div class="card hero-status" id="status-card">
+        <div class="ref-pill" id="order-ref">#CN-000</div>
+        <h2 id="status-title">Demande reçue</h2>
+        <p id="status-desc">Le restaurant va confirmer votre demande très vite.</p>
+        <div class="when" id="order-when"></div>
+
+        <ol class="steps" id="steps"></ol>
+
+        <div class="alert-row" id="notify-wrap">
+          <button type="button" class="btn" id="btn-notify">🔔 M’alerter quand c’est prêt</button>
+          <span class="tiny" id="notify-state"></span>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Récapitulatif</h3>
+        <div id="order-details" class="details"></div>
+        <div id="order-total" class="total" hidden></div>
+        <div class="pickup">
+          <strong>Adresse de retrait</strong>
+          <span id="pickup-address"></span>
+        </div>
+        <div class="actions">
+          <a class="btn" id="btn-call" href="tel:+33188297701">Appeler Casa Napoli</a>
+          <button type="button" class="btn" id="btn-refresh">↻ Actualiser</button>
+        </div>
+        <p class="tiny live-line" id="live-line"></p>
+      </div>
+    </section>
+  </main>
+
+  <script src="/assets/js/config.js"></script>
+  <script src="/assets/js/suivi.js"></script>
+</body>
+</html>

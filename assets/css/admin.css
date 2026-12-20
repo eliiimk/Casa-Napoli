@@ -325,7 +325,26 @@ button.small, a.btn.small {
 }
 
 .card.confirmed {
+  border-color: var(--line);
+}
+
+.card.ready {
   border-color: var(--ok);
+  box-shadow: 0 0 0 1px var(--ok);
+}
+
+button.ready-action {
+  background: var(--ok);
+  color: #07190a;
+  border-color: var(--ok);
+  font-weight: 700;
+}
+
+.contact-row a.btn.ready-btn {
+  background: var(--ok);
+  color: #07190a;
+  border-color: var(--ok);
+  font-weight: 700;
 }
 
 .card.cancelled {

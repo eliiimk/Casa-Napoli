@@ -536,6 +536,12 @@ a {
   cursor: pointer;
 }
 
+.btn-link.primary {
+  background: var(--ok);
+  border-color: var(--ok);
+  color: #fff;
+}
+
 /* Infos section */
 .infos {
   background: var(--ink);

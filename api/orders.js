@@ -1,5 +1,6 @@
 'use strict';
 
+const crypto = require('crypto');
 const MENU = require('../assets/js/menu-data.js');
 const {
   isStorageConfigured,
@@ -14,9 +15,19 @@ const {
   setCommonHeaders
 } = require('./_lib/store');
 
-const VALID_STATUSES = ['new', 'confirmed', 'done', 'cancelled'];
+const VALID_STATUSES = ['new', 'confirmed', 'ready', 'done', 'cancelled'];
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const TIME_RE = /^\d{2}:\d{2}$/;
+
+function tokensMatch(expected, provided) {
+  if (!expected || !provided || typeof expected !== 'string' || typeof provided !== 'string') {
+    return false;
+  }
+  const a = Buffer.from(expected, 'utf8');
+  const b = Buffer.from(provided, 'utf8');
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
+}
 
 // Index des plats commandables pour recalculer le total côté serveur
 const MENU_INDEX = new Map();
@@ -147,13 +158,16 @@ module.exports = async (req, res) => {
       }
 
       const id = generateFallbackId();
+      const trackToken = crypto.randomBytes(6).toString('hex');
       const seq = await redis(['INCR', 'order_seq']);
       const ref = '#CN-' + (100 + Number(seq || 0));
 
       const record = {
         id,
         ref,
+        trackToken,
         t: Date.now(),
+        updatedAt: Date.now(),
         status: 'new',
         type,
         nom,
@@ -174,8 +188,44 @@ module.exports = async (req, res) => {
         ok: true,
         id: record.id,
         ref: record.ref,
+        trackToken: record.trackToken,
         total: record.total,
         type: record.type
+      });
+    }
+
+    // Suivi client public et sécurisé par jeton (sans exposer nom ni téléphone)
+    if (req.method === 'GET' && req.query && req.query.track) {
+      const trackId = cleanStr(req.query.track, 40);
+      const token = cleanStr(req.query.k, 40);
+      if (!trackId || !token) {
+        return res.status(404).json({ error: 'notfound', message: 'Suivi introuvable.' });
+      }
+      const raw = await redis(['HGET', 'orders', trackId]);
+      if (!raw) {
+        return res.status(404).json({ error: 'notfound', message: 'Suivi introuvable.' });
+      }
+      const order = JSON.parse(raw);
+      if (!tokensMatch(order.trackToken, token)) {
+        return res.status(404).json({ error: 'notfound', message: 'Suivi introuvable.' });
+      }
+      return res.status(200).json({
+        ref: order.ref,
+        type: order.type,
+        status: order.status,
+        date: order.date,
+        heure: order.heure,
+        personnes: order.personnes || null,
+        total: Number(order.total || 0),
+        items: Array.isArray(order.items)
+          ? order.items.map((it) => ({
+              category: it.category,
+              name: it.name,
+              qty: it.qty
+            }))
+          : [],
+        createdAt: order.t,
+        updatedAt: order.updatedAt || order.t
       });
     }
 

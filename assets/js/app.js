@@ -320,7 +320,11 @@
   }
 
   // Affichage des retours (confirmation ou erreur)
-  function showSuccess(form, ref, heading, lines) {
+  function buildTrackUrl(id, token) {
+    return '/suivi?id=' + encodeURIComponent(id) + '&k=' + encodeURIComponent(token);
+  }
+
+  function showSuccess(form, data, heading, lines) {
     var box = form.querySelector('.st');
     box.textContent = '';
 
@@ -332,16 +336,18 @@
     title.textContent = heading;
     card.appendChild(title);
 
-    if (ref) {
+    if (data && data.ref) {
       var badge = document.createElement('div');
       badge.className = 'feedback-ref';
-      badge.textContent = 'Référence : ' + ref;
+      badge.textContent = 'Référence : ' + data.ref;
       card.appendChild(badge);
     }
 
     var info = document.createElement('p');
     info.style.margin = '4px 0 8px';
-    info.textContent = 'Votre demande a bien été transmise au restaurant. Nous vous contacterons par téléphone si besoin.';
+    info.textContent = data && data.type === 'order'
+      ? 'Suivez la préparation de votre commande en direct ci-dessous pour savoir dès qu’elle est prête.'
+      : 'Votre demande a bien été transmise au restaurant. Suivez sa confirmation en direct ci-dessous.';
     card.appendChild(info);
 
     var pre = document.createElement('pre');
@@ -350,6 +356,24 @@
 
     var actions = document.createElement('div');
     actions.className = 'feedback-actions';
+
+    if (data && data.id && data.trackToken) {
+      var trackUrl = buildTrackUrl(data.id, data.trackToken);
+      var trackLink = document.createElement('a');
+      trackLink.className = 'btn-link primary';
+      trackLink.href = trackUrl;
+      trackLink.textContent = data.type === 'order' ? '📍 Suivre ma commande en direct' : '📍 Suivre ma réservation';
+      actions.appendChild(trackLink);
+
+      try {
+        localStorage.setItem('casa_napoli_last_track', JSON.stringify({
+          id: data.id,
+          token: data.trackToken,
+          ref: data.ref,
+          type: data.type
+        }));
+      } catch (_) {}
+    }
 
     var callLink = document.createElement('a');
     callLink.className = 'btn-link';
@@ -432,7 +456,7 @@
         });
       })
       .then(function (data) {
-        showSuccess(form, data.ref, successTitle, summaryLines);
+        showSuccess(form, data, successTitle, summaryLines);
         if (typeof onSuccess === 'function') onSuccess(data);
       })
       .catch(function (err) {
@@ -590,7 +614,22 @@
     highlightTodayRow();
   } catch (_) {}
 
+  function showLastTrackBanner() {
+    var banner = document.getElementById('last-track-banner');
+    var link = document.getElementById('last-track-link');
+    if (!banner || !link) return;
+    try {
+      var saved = JSON.parse(localStorage.getItem('casa_napoli_last_track') || 'null');
+      if (saved && saved.id && saved.token && saved.status !== 'done' && saved.status !== 'cancelled') {
+        banner.hidden = false;
+        link.href = buildTrackUrl(saved.id, saved.token);
+        link.textContent = (saved.type === 'order' ? '📍 Suivre ma commande ' : '📍 Suivre ma réservation ') + (saved.ref || '');
+      }
+    } catch (_) {}
+  }
+
   renderMenu();
   initForms();
+  showLastTrackBanner();
   checkPublicSettings();
 })();
