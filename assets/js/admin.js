@@ -4,7 +4,7 @@
   var STORAGE_KEY = 'casa_napoli_admin_pw';
   var SOUND_KEY = 'casa_napoli_admin_sound';
   var REFRESH_MS = 12000;
-  var REMINDER_MS = 30000;
+  var ALARM_INTERVAL_MS = 2200;
 
   var TABS = [
     ['new', 'À traiter'],
@@ -25,9 +25,11 @@
     orders: [],
     acceptingOrders: true,
     seenNewIds: null,
-    soundEnabled: localStorage.getItem(SOUND_KEY) === '1',
+    soundEnabled: localStorage.getItem(SOUND_KEY) !== '0',
     wakeLock: null,
     audioCtx: null,
+    alarmTimer: null,
+    activeOscillators: [],
     loading: false,
     busyIds: {}
   };
@@ -75,39 +77,137 @@
       ' pour ' + (order.personnes || '?') + ' pers. le ' + dateFr + ' à ' + order.heure + '. À bientôt !';
   }
 
-  // Sonnette cuisine (triple carillon doux et audible)
-  function playBell() {
+  // Alarme continue façon Uber Eats (sonne en boucle jusqu'à confirmation)
+  function ensureAudioContext(tryResume) {
     try {
       var AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (!AudioCtx) return;
-      state.audioCtx = state.audioCtx || new AudioCtx();
-      if (state.audioCtx.state === 'suspended') state.audioCtx.resume();
-      var now = state.audioCtx.currentTime;
+      if (!AudioCtx) return null;
+      if (!state.audioCtx) state.audioCtx = new AudioCtx();
+      if (tryResume && state.audioCtx.state === 'suspended') {
+        state.audioCtx.resume().then(function () {
+          syncAlarm();
+        }).catch(function () {});
+      }
+      return state.audioCtx;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function isAudioReady() {
+    return Boolean(state.audioCtx && state.audioCtx.state === 'running');
+  }
+
+  function stopActiveOscillators() {
+    state.activeOscillators.forEach(function (osc) {
+      try { osc.stop(); } catch (_) {}
+      try { osc.disconnect(); } catch (_) {}
+    });
+    state.activeOscillators = [];
+  }
+
+  function playRingCycle() {
+    var ctx = ensureAudioContext(false);
+    if (!ctx || ctx.state !== 'running') return;
+    try {
+      var now = ctx.currentTime;
+      // Double sonnerie claire et reconnaissable façon tablette restaurant
       [
-        { t: 0, freq: 880 },
-        { t: 0.2, freq: 1175 },
-        { t: 0.42, freq: 880 }
+        { t: 0.00, freq: 988, dur: 0.16 },
+        { t: 0.18, freq: 1319, dur: 0.16 },
+        { t: 0.42, freq: 988, dur: 0.16 },
+        { t: 0.60, freq: 1319, dur: 0.24 }
       ].forEach(function (note) {
-        var osc = state.audioCtx.createOscillator();
-        var gain = state.audioCtx.createGain();
+        var osc = ctx.createOscillator();
+        var gain = ctx.createGain();
         osc.type = 'triangle';
         osc.frequency.value = note.freq;
         gain.gain.setValueAtTime(0.001, now + note.t);
-        gain.gain.exponentialRampToValueAtTime(0.28, now + note.t + 0.02);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + note.t + 0.25);
+        gain.gain.exponentialRampToValueAtTime(0.38, now + note.t + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + note.t + note.dur);
         osc.connect(gain);
-        gain.connect(state.audioCtx.destination);
+        gain.connect(ctx.destination);
         osc.start(now + note.t);
-        osc.stop(now + note.t + 0.28);
+        osc.stop(now + note.t + note.dur + 0.02);
+        state.activeOscillators.push(osc);
+        osc.onended = function () {
+          state.activeOscillators = state.activeOscillators.filter(function (o) { return o !== osc; });
+        };
       });
     } catch (_) {}
+
+    if (navigator.vibrate) {
+      try { navigator.vibrate([260, 120, 260]); } catch (_) {}
+    }
+  }
+
+  function startAlarm() {
+    if (state.alarmTimer) return;
+    playRingCycle();
+    state.alarmTimer = setInterval(function () {
+      if ($('app').hidden || !state.soundEnabled) {
+        stopAlarm();
+        return;
+      }
+      playRingCycle();
+    }, ALARM_INTERVAL_MS);
+  }
+
+  function stopAlarm() {
+    if (state.alarmTimer) {
+      clearInterval(state.alarmTimer);
+      state.alarmTimer = null;
+    }
+    stopActiveOscillators();
+    if (navigator.vibrate) {
+      try { navigator.vibrate(0); } catch (_) {}
+    }
+  }
+
+  function syncAlarm() {
+    var banner = $('alarm-banner');
+    var textEl = $('alarm-text');
+    var unlockBtn = $('btn-unlock-audio');
+    var appVisible = !$('app').hidden;
+    var newCount = state.orders.filter(function (o) { return o.status === 'new'; }).length;
+
+    if (!appVisible || newCount === 0) {
+      stopAlarm();
+      if (banner) banner.hidden = true;
+      return;
+    }
+
+    if (banner && textEl) {
+      banner.hidden = false;
+      textEl.textContent = newCount === 1
+        ? '🔔 1 nouvelle demande en attente — cliquez sur Confirmer pour arrêter la sonnerie.'
+        : '🔔 ' + newCount + ' nouvelles demandes en attente — confirmez-les pour arrêter la sonnerie.';
+    }
+
+    if (!state.soundEnabled) {
+      stopAlarm();
+      if (unlockBtn) {
+        unlockBtn.hidden = false;
+        unlockBtn.textContent = '🔔 Réactiver la sonnerie';
+      }
+      return;
+    }
+
+    ensureAudioContext(false);
+    if (!isAudioReady()) {
+      stopAlarm();
+      if (unlockBtn) {
+        unlockBtn.hidden = false;
+        unlockBtn.textContent = '🔊 Activer la sonnerie';
+      }
+      return;
+    }
+
+    if (unlockBtn) unlockBtn.hidden = true;
+    startAlarm();
   }
 
   function alertNewOrder(order) {
-    if (state.soundEnabled) playBell();
-    if (navigator.vibrate) {
-      try { navigator.vibrate([220, 100, 220]); } catch (_) {}
-    }
     if ('Notification' in window && Notification.permission === 'granted' && order) {
       try {
         var title = order.type === 'order' ? 'Nouvelle commande ' + (order.ref || '') : 'Nouvelle réservation';
@@ -296,6 +396,11 @@
         });
       })
       .then(function () {
+        // Arrêt instantané de la sonnerie dès que le statut quitte "À traiter"
+        state.orders.forEach(function (o) {
+          if (o.id === id) o.status = nextStatus;
+        });
+        renderAll();
         showBanner('');
         loadOrders();
       })
@@ -320,6 +425,8 @@
         });
       })
       .then(function () {
+        state.orders = state.orders.filter(function (o) { return o.id !== id; });
+        renderAll();
         showBanner('');
         loadOrders();
       })
@@ -554,6 +661,7 @@
     renderTabs();
     renderList();
     updatePauseButton();
+    syncAlarm();
     var newCount = state.orders.filter(function (o) { return o.status === 'new'; }).length;
     document.title = (newCount ? '(' + newCount + ') ' : '') + 'Casa Napoli – Admin';
   }
@@ -654,6 +762,7 @@
     event.preventDefault();
     var value = $('pw').value;
     if (!value) return;
+    ensureAudioContext(true);
     savePassword(value, $('remember').checked);
     $('err').textContent = '';
     loadOrders();
@@ -670,17 +779,35 @@
     localStorage.setItem(SOUND_KEY, state.soundEnabled ? '1' : '0');
     updateSoundButton();
     if (state.soundEnabled) {
-      playBell();
+      ensureAudioContext(true);
+      playRingCycle();
       if ('Notification' in window && Notification.permission === 'default') {
         Notification.requestPermission().catch(function () {});
       }
     }
+    syncAlarm();
   });
+
+  $('btn-unlock-audio').addEventListener('click', function () {
+    state.soundEnabled = true;
+    localStorage.setItem(SOUND_KEY, '1');
+    updateSoundButton();
+    ensureAudioContext(true);
+    syncAlarm();
+  });
+
+  // Débloque l'audio au premier geste si la session était mémorisée
+  document.addEventListener('pointerdown', function () {
+    if (!$('app').hidden && state.soundEnabled && !isAudioReady()) {
+      ensureAudioContext(true);
+    }
+  }, { passive: true });
 
   $('btn-wake').addEventListener('click', toggleWakeLock);
   $('btn-pause').addEventListener('click', togglePauseOrders);
 
   $('btn-logout').addEventListener('click', function () {
+    stopAlarm();
     clearPassword();
     state.orders = [];
     state.seenNewIds = null;
@@ -711,11 +838,4 @@
   setInterval(function () {
     if (!$('app').hidden) loadOrders();
   }, REFRESH_MS);
-
-  // Rappel sonore toutes les 30s tant qu'il reste une commande "À traiter"
-  setInterval(function () {
-    if ($('app').hidden || !state.soundEnabled) return;
-    var hasNew = state.orders.some(function (o) { return o.status === 'new'; });
-    if (hasNew) playBell();
-  }, REMINDER_MS);
 })();
