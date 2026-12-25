@@ -303,6 +303,10 @@ button.small, a.btn.small {
   overflow-x: auto;
 }
 
+.filters[hidden] {
+  display: none;
+}
+
 .filters button[aria-pressed="true"] {
   background: var(--card-2);
   border-color: var(--ember);
@@ -433,6 +437,119 @@ button.ready-action {
   color: var(--bad);
   font-size: 15px;
   margin: 6px 0 0;
+}
+
+button.gold {
+  background: linear-gradient(135deg, #f3c86b, #d89b2b);
+  color: #161002;
+  border-color: #f3c86b;
+  font-weight: 700;
+}
+
+.card.event31 {
+  border-color: #d6aa4a;
+}
+
+.event31-admin {
+  background: var(--card);
+  border: 2px solid #d6aa4a;
+  border-radius: 14px;
+  padding: 15px;
+  margin-bottom: 14px;
+}
+
+.event31-admin[hidden] {
+  display: none;
+}
+
+.ev-admin-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.ev-admin-head h2 {
+  margin: 0 0 2px;
+  font-size: 20px;
+}
+
+.ev-admin-head p {
+  margin: 0;
+  font-size: 14px;
+}
+
+.ev-admin-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ev-cap-bar {
+  margin: 14px 0 12px;
+}
+
+.ev-cap-labels {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 15px;
+  margin-bottom: 6px;
+}
+
+.ev-cap-track {
+  height: 12px;
+  border-radius: 99px;
+  background: var(--card-2);
+  border: 1px solid var(--line);
+  overflow: hidden;
+}
+
+.ev-cap-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #43b566, #d6aa4a);
+  transition: width .3s ease;
+}
+
+.ev-kpis {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.ev-kpis div {
+  background: var(--card-2);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 8px 10px;
+}
+
+.ev-kpis b {
+  display: block;
+  font-size: 19px;
+}
+
+.ev-kpis span {
+  font-size: 13px;
+  color: var(--mute);
+}
+
+@media print {
+  #print-ticket table.ev-print-table {
+    width: 100%;
+    border-collapse: collapse;
+    font: 12px/1.35 system-ui, sans-serif;
+  }
+  #print-ticket table.ev-print-table th,
+  #print-ticket table.ev-print-table td {
+    border: 1px solid #333;
+    padding: 5px 6px;
+    text-align: left;
+  }
+  #print-ticket.wide {
+    max-width: 100% !important;
+  }
 }
 
 /* Ticket d'impression (58/80mm ou A4) */

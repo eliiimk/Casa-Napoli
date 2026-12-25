@@ -623,13 +623,206 @@
       if (saved && saved.id && saved.token && saved.status !== 'done' && saved.status !== 'cancelled') {
         banner.hidden = false;
         link.href = buildTrackUrl(saved.id, saved.token);
-        link.textContent = (saved.type === 'order' ? '📍 Suivre ma commande ' : '📍 Suivre ma réservation ') + (saved.ref || '');
+        link.textContent = (saved.type === 'event31'
+          ? '🎉 Suivre ma place du 31 Déc '
+          : (saved.type === 'order' ? '📍 Suivre ma commande ' : '📍 Suivre ma réservation ')) + (saved.ref || '');
       }
     } catch (_) {}
   }
 
+  // Soirée du 31 Décembre (limite 70 personnes, Menu 1 / Menu 2)
+  function initEvent31() {
+    var ev = CFG.event31;
+    var section = document.getElementById('soiree-31');
+    var heroCta = document.getElementById('hero-event-cta');
+    if (!ev || !ev.enabled || !section) {
+      if (heroCta) heroCta.hidden = true;
+      return;
+    }
+
+    section.hidden = false;
+    var form = document.getElementById('fevent31');
+    var menusEl = document.getElementById('ev-menus');
+    var totalEl = document.getElementById('ev-total');
+    var submitBtn = document.getElementById('ev-submit');
+    var qty = { menu1: 0, menu2: 0 };
+    var remaining = ev.capacity || 70;
+
+    function refreshTotal() {
+      var m1 = ev.menus[0];
+      var m2 = ev.menus[1];
+      var people = qty.menu1 + qty.menu2;
+      var total = qty.menu1 * m1.price + qty.menu2 * m2.price;
+      totalEl.textContent = '';
+      totalEl.append('Sélection : ');
+      var strong = document.createElement('b');
+      strong.textContent = people + (people > 1 ? ' personnes' : ' personne') + ' · ' + eur(total) + ' (sur place)';
+      totalEl.appendChild(strong);
+    }
+
+    function updateCapacityUI(data) {
+      var capBox = document.getElementById('ev-cap-box');
+      var capText = document.getElementById('ev-cap-text');
+      var capCount = document.getElementById('ev-cap-count');
+      var capFill = document.getElementById('ev-cap-fill');
+      if (!capBox || !data) return;
+
+      remaining = Math.max(0, Number(data.remaining) || 0);
+      var cap = Number(data.capacity) || ev.capacity || 70;
+      var booked = Math.min(cap, Math.max(0, Number(data.booked) || 0));
+      var pct = Math.min(100, Math.round((booked / cap) * 100));
+
+      capFill.style.width = pct + '%';
+      capCount.textContent = booked + ' / ' + cap + ' places';
+      capBox.classList.toggle('near-full', remaining > 0 && remaining <= 15);
+      capBox.classList.toggle('full', remaining === 0);
+
+      if (remaining === 0) {
+        capText.textContent = 'Soirée complète !';
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Complet (70/70)';
+        if (heroCta) heroCta.textContent = 'Soirée 31 Déc · Complet';
+      } else {
+        capText.textContent = 'Il reste ' + remaining + (remaining > 1 ? ' places' : ' place');
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Réserver ma table pour le 31';
+        if (heroCta) heroCta.textContent = 'Soirée du 31 Déc (' + remaining + ' pl.)';
+      }
+    }
+
+    function fetchCapacity() {
+      fetch('/api/event31', { cache: 'no-store' })
+        .then(function (res) { return res.ok ? res.json() : null; })
+        .then(function (data) {
+          if (!data) return;
+          if (data.enabled === false) {
+            section.hidden = true;
+            if (heroCta) heroCta.hidden = true;
+            return;
+          }
+          updateCapacityUI(data);
+        })
+        .catch(function () {});
+    }
+
+    // Cartes Menu 1 et Menu 2
+    menusEl.textContent = '';
+    ev.menus.forEach(function (m) {
+      var card = document.createElement('div');
+      card.className = 'ev-menu-card';
+
+      var info = document.createElement('div');
+      info.className = 'ev-menu-info';
+      var title = document.createElement('strong');
+      title.textContent = m.label + ' — ' + m.price + ' €';
+      var desc = document.createElement('span');
+      desc.textContent = m.desc;
+      info.appendChild(title);
+      info.appendChild(desc);
+
+      var qWrap = document.createElement('span');
+      qWrap.className = 'q';
+
+      var minus = document.createElement('button');
+      minus.type = 'button';
+      minus.dataset.menu = m.id;
+      minus.dataset.delta = '-1';
+      minus.setAttribute('aria-label', 'Retirer un ' + m.label);
+      minus.textContent = '−';
+
+      var out = document.createElement('output');
+      out.id = 'ev-q-' + m.id;
+      out.textContent = '0';
+
+      var plus = document.createElement('button');
+      plus.type = 'button';
+      plus.dataset.menu = m.id;
+      plus.dataset.delta = '1';
+      plus.setAttribute('aria-label', 'Ajouter un ' + m.label);
+      plus.textContent = '+';
+
+      qWrap.appendChild(minus);
+      qWrap.appendChild(out);
+      qWrap.appendChild(plus);
+      card.appendChild(info);
+      card.appendChild(qWrap);
+      menusEl.appendChild(card);
+    });
+
+    menusEl.addEventListener('click', function (event) {
+      var btn = event.target.closest('button');
+      if (!btn || !btn.dataset.menu) return;
+      var id = btn.dataset.menu;
+      var delta = Number(btn.dataset.delta);
+      var currentPeople = qty.menu1 + qty.menu2;
+      if (delta > 0 && currentPeople >= Math.min(20, remaining)) return;
+      qty[id] = Math.max(0, Math.min(20, qty[id] + delta));
+      var out = document.getElementById('ev-q-' + id);
+      if (out) out.textContent = String(qty[id]);
+      refreshTotal();
+    });
+
+    form.addEventListener('submit', function (event) {
+      event.preventDefault();
+      var v = form.elements;
+      var people = qty.menu1 + qty.menu2;
+      if (people < 1) {
+        showError(form, 'Choisissez au moins 1 menu (Menu 1 ou Menu 2) pour réserver votre place.', []);
+        return;
+      }
+
+      var m1 = ev.menus[0];
+      var m2 = ev.menus[1];
+      var total = qty.menu1 * m1.price + qty.menu2 * m2.price;
+      var summary = ['Soirée du 31 Décembre (22h – 2h)'];
+      if (qty.menu1 > 0) summary.push(qty.menu1 + ' x Menu 1 à ' + m1.price + ' €');
+      if (qty.menu2 > 0) summary.push(qty.menu2 + ' x Menu 2 à ' + m2.price + ' €');
+      summary.push('Total : ' + people + (people > 1 ? ' personnes' : ' personne') + ' · ' + eur(total) + ' (sur place)');
+      summary.push('Nom : ' + v.nom.value.trim());
+      summary.push('Téléphone : ' + v.tel.value.trim());
+      summary.push('Arrivée : 31/12/2026 à ' + v.heure.value);
+      if (v.note.value.trim()) summary.push('Remarque : ' + v.note.value.trim());
+
+      submitToApi(
+        form,
+        {
+          type: 'event31',
+          nom: v.nom.value.trim(),
+          tel: v.tel.value.trim(),
+          heure: v.heure.value,
+          menu1Qty: qty.menu1,
+          menu2Qty: qty.menu2,
+          note: v.note.value.trim()
+        },
+        'Places réservées pour le 31 ! 🎉',
+        summary,
+        function (data) {
+          qty.menu1 = 0;
+          qty.menu2 = 0;
+          document.getElementById('ev-q-menu1').textContent = '0';
+          document.getElementById('ev-q-menu2').textContent = '0';
+          v.note.value = '';
+          refreshTotal();
+          if (typeof data.remaining === 'number') {
+            updateCapacityUI({
+              capacity: ev.capacity || 70,
+              booked: (ev.capacity || 70) - data.remaining,
+              remaining: data.remaining
+            });
+          } else {
+            fetchCapacity();
+          }
+        }
+      );
+    });
+
+    refreshTotal();
+    fetchCapacity();
+  }
+
   renderMenu();
   initForms();
+  initEvent31();
   showLastTrackBanner();
   checkPublicSettings();
 })();

@@ -76,12 +76,16 @@
     playReadyChime();
     if ('Notification' in window && Notification.permission === 'granted') {
       try {
-        var title = order.type === 'order'
-          ? 'Votre commande ' + order.ref + ' est prête !'
-          : 'Votre réservation ' + order.ref + ' est confirmée !';
-        var body = order.type === 'order'
-          ? 'Vous pouvez venir la récupérer chez Casa Napoli.'
-          : 'Nous vous attendons à ' + order.heure + '.';
+        var title = order.type === 'event31'
+          ? 'Votre place pour le 31 Déc (' + order.ref + ') est confirmée !'
+          : (order.type === 'order'
+              ? 'Votre commande ' + order.ref + ' est prête !'
+              : 'Votre réservation ' + order.ref + ' est confirmée !');
+        var body = order.type === 'event31'
+          ? 'Rendez-vous le 31 décembre à ' + order.heure + ' chez Casa Napoli !'
+          : (order.type === 'order'
+              ? 'Vous pouvez venir la récupérer chez Casa Napoli.'
+              : 'Nous vous attendons à ' + order.heure + '.');
         new Notification(title, { body: body });
       } catch (_) {}
     }
@@ -92,6 +96,25 @@
       return {
         title: order.type === 'order' ? 'Commande annulée' : 'Réservation annulée',
         desc: 'Appelez-nous si vous souhaitez plus d’informations ou passer une nouvelle demande.'
+      };
+    }
+
+    if (order.type === 'event31') {
+      if (order.status === 'new') {
+        return {
+          title: 'Demande pour le 31 reçue !',
+          desc: 'Le restaurant va confirmer vos places très bientôt.'
+        };
+      }
+      if (order.status === 'confirmed' || order.status === 'ready') {
+        return {
+          title: 'Vos places pour le 31 sont confirmées ! 🎉',
+          desc: 'Rendez-vous le 31 décembre (22h – 2h) pour le DJ set, groupe de Reggada & ambiance !'
+        };
+      }
+      return {
+        title: 'Merci d’avoir fêté le 31 avec nous !',
+        desc: 'À très bientôt chez Casa Napoli Trappes.'
       };
     }
 
@@ -192,7 +215,13 @@
     renderSteps(order);
 
     var detailsEl = $('order-details');
-    if (order.type === 'order' && Array.isArray(order.items) && order.items.length) {
+    if (order.type === 'event31') {
+      var lines = ['Soirée du 31 Décembre (22h – 2h)'];
+      if (order.menu1Qty > 0) lines.push(order.menu1Qty + ' x Menu 1 (25 €)');
+      if (order.menu2Qty > 0) lines.push(order.menu2Qty + ' x Menu 2 (30 €)');
+      lines.push('Total : ' + (order.personnes || (order.menu1Qty + order.menu2Qty)) + ' personne(s)');
+      detailsEl.textContent = lines.join('\n');
+    } else if (order.type === 'order' && Array.isArray(order.items) && order.items.length) {
       detailsEl.textContent = order.items.map(function (it) {
         return it.qty + ' x ' + it.category + ' ' + it.name;
       }).join('\n');
@@ -204,9 +233,9 @@
     }
 
     var totalEl = $('order-total');
-    if (order.type === 'order') {
+    if (order.type === 'order' || order.type === 'event31') {
       totalEl.hidden = false;
-      totalEl.textContent = 'Total à payer à la caisse : ' + eur(order.total);
+      totalEl.textContent = (order.type === 'event31' ? 'Total à payer sur place : ' : 'Total à payer à la caisse : ') + eur(order.total);
     } else {
       totalEl.hidden = true;
     }
@@ -214,12 +243,12 @@
     var notifyWrap = $('notify-wrap');
     notifyWrap.hidden = order.status === 'done' || order.status === 'cancelled' ||
       (order.type === 'order' && order.status === 'ready') ||
-      (order.type === 'resa' && order.status === 'confirmed');
+      ((order.type === 'resa' || order.type === 'event31') && order.status === 'confirmed');
 
     // Alerte sonore / notification quand la commande passe à "Prête" (ou réservation confirmée)
     if (state.lastStatus !== null && state.lastStatus !== order.status) {
       if ((order.type === 'order' && order.status === 'ready') ||
-          (order.type === 'resa' && order.status === 'confirmed')) {
+          ((order.type === 'resa' || order.type === 'event31') && order.status === 'confirmed')) {
         fireReadyNotification(order);
       }
     }

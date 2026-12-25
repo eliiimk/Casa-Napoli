@@ -1,7 +1,13 @@
 'use strict';
 
 const crypto = require('crypto');
+const CONFIG = require('../assets/js/config.js');
 const MENU = require('../assets/js/menu-data.js');
+const {
+  EVENT_HASH,
+  loadEventReservations,
+  summarizeEvent
+} = require('./event31');
 const {
   isStorageConfigured,
   redis,
@@ -79,6 +85,16 @@ function buildOrderFromItems(rawItems) {
   };
 }
 
+function getEventMenuPrices() {
+  const ev = CONFIG.event31 || { menus: [] };
+  const m1 = (ev.menus || []).find((m) => m.id === 'menu1');
+  const m2 = (ev.menus || []).find((m) => m.id === 'menu2');
+  return {
+    p1: m1 ? Number(m1.price) : 25,
+    p2: m2 ? Number(m2.price) : 30
+  };
+}
+
 function generateFallbackId() {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 }
@@ -98,7 +114,7 @@ module.exports = async (req, res) => {
   }
 
   try {
-    // Création publique d'une commande ou réservation
+    // Création publique d'une commande, réservation classique ou Soirée du 31 Décembre
     if (req.method === 'POST') {
       const allowed = await checkRateLimit(req, 'orders', 20, 3600);
       if (!allowed) {
@@ -108,21 +124,26 @@ module.exports = async (req, res) => {
         });
       }
 
-      const settings = await getSettings();
-      if (!settings.acceptingOrders) {
-        return res.status(503).json({
-          error: 'paused',
-          message: settings.pauseMessage
-        });
+      const body = parseBody(req);
+      const type = body.type === 'event31' ? 'event31' : (body.type === 'order' ? 'order' : 'resa');
+
+      if (type !== 'event31') {
+        const settings = await getSettings();
+        if (!settings.acceptingOrders) {
+          return res.status(503).json({
+            error: 'paused',
+            message: settings.pauseMessage
+          });
+        }
       }
 
-      const body = parseBody(req);
-      const type = body.type === 'order' ? 'order' : 'resa';
       const nom = cleanStr(body.nom, 60);
       const tel = cleanStr(body.tel, 25);
-      const date = cleanStr(body.date, 10);
-      const heure = cleanStr(body.heure, 5);
       const note = cleanStr(body.note, 300);
+      const heure = cleanStr(body.heure, 5);
+      const date = type === 'event31'
+        ? ((CONFIG.event31 && CONFIG.event31.date) || '2026-12-31')
+        : cleanStr(body.date, 10);
 
       const digits = tel.replace(/\D/g, '');
       if (!nom || digits.length < 8 || !DATE_RE.test(date) || !TIME_RE.test(heure)) {
@@ -133,7 +154,61 @@ module.exports = async (req, res) => {
       }
 
       let orderPayload;
-      if (type === 'order') {
+      let eventRemainingAfter = null;
+
+      if (type === 'event31') {
+        const ev = CONFIG.event31 || { enabled: false, capacity: 70 };
+        if (!ev.enabled) {
+          return res.status(403).json({
+            error: 'event_closed',
+            message: 'Les réservations pour la soirée du 31 décembre ne sont plus ouvertes.'
+          });
+        }
+
+        const menu1Qty = Math.max(0, Math.min(20, Math.floor(Number(body.menu1Qty) || 0)));
+        const menu2Qty = Math.max(0, Math.min(20, Math.floor(Number(body.menu2Qty) || 0)));
+        const personnes = menu1Qty + menu2Qty;
+
+        if (personnes < 1) {
+          return res.status(400).json({
+            error: 'invalid_menus',
+            message: 'Choisissez au moins 1 menu (Menu 1 ou Menu 2) pour réserver.'
+          });
+        }
+
+        const currentList = await loadEventReservations();
+        const summary = summarizeEvent(currentList);
+        if (summary.booked + personnes > summary.capacity) {
+          const msg = summary.remaining === 0
+            ? 'La soirée du 31 décembre est complète (70/70 personnes).'
+            : 'Il ne reste que ' + summary.remaining + (summary.remaining > 1 ? ' places disponibles' : ' place disponible') +
+              ' pour la soirée du 31 décembre.';
+          return res.status(409).json({
+            error: 'event_full',
+            remaining: summary.remaining,
+            message: msg
+          });
+        }
+
+        const { p1, p2 } = getEventMenuPrices();
+        const total = Math.round((menu1Qty * p1 + menu2Qty * p2) * 100) / 100;
+        const lines = [];
+        if (menu1Qty > 0) lines.push(menu1Qty + ' x Menu 1 à ' + p1 + ' € (' + formatEur(menu1Qty * p1) + ')');
+        if (menu2Qty > 0) lines.push(menu2Qty + ' x Menu 2 à ' + p2 + ' € (' + formatEur(menu2Qty * p2) + ')');
+        lines.push('Total : ' + personnes + (personnes > 1 ? ' personnes' : ' personne'));
+
+        orderPayload = {
+          items: [
+            ...(menu1Qty > 0 ? [{ id: 'event31-menu1', category: 'Soirée 31 Déc', name: 'Menu 1', qty: menu1Qty, unitPrice: p1, lineTotal: menu1Qty * p1 }] : []),
+            ...(menu2Qty > 0 ? [{ id: 'event31-menu2', category: 'Soirée 31 Déc', name: 'Menu 2', qty: menu2Qty, unitPrice: p2, lineTotal: menu2Qty * p2 }] : [])
+          ],
+          text: lines.join('\n'),
+          total,
+          personnes,
+          menu1Qty,
+          menu2Qty
+        };
+      } else if (type === 'order') {
         const computed = buildOrderFromItems(body.items);
         if (!computed) {
           return res.status(400).json({
@@ -160,7 +235,7 @@ module.exports = async (req, res) => {
       const id = generateFallbackId();
       const trackToken = crypto.randomBytes(6).toString('hex');
       const seq = await redis(['INCR', 'order_seq']);
-      const ref = '#CN-' + (100 + Number(seq || 0));
+      const ref = (type === 'event31' ? '#31D-' : '#CN-') + (100 + Number(seq || 0));
 
       const record = {
         id,
@@ -176,10 +251,28 @@ module.exports = async (req, res) => {
         heure,
         note,
         personnes: orderPayload.personnes,
+        menu1Qty: orderPayload.menu1Qty || 0,
+        menu2Qty: orderPayload.menu2Qty || 0,
         items: orderPayload.items,
         text: orderPayload.text,
         total: orderPayload.total
       };
+
+      // Pour le 31 Décembre : sauvegarde dédiée + double vérification de la limite de 70 places
+      if (type === 'event31') {
+        await redis(['HSET', EVENT_HASH, id, JSON.stringify(record)]);
+        const verifyList = await loadEventReservations();
+        const verifySummary = summarizeEvent(verifyList);
+        if (verifySummary.booked > verifySummary.capacity) {
+          await redis(['HDEL', EVENT_HASH, id]);
+          return res.status(409).json({
+            error: 'event_full',
+            remaining: Math.max(0, verifySummary.capacity - (verifySummary.booked - record.personnes)),
+            message: 'Désolé, les dernières places viennent juste d’être réservées.'
+          });
+        }
+        eventRemainingAfter = verifySummary.remaining;
+      }
 
       await redis(['HSET', 'orders', id, JSON.stringify(record)]);
       await notifyTelegram(record);
@@ -190,7 +283,11 @@ module.exports = async (req, res) => {
         ref: record.ref,
         trackToken: record.trackToken,
         total: record.total,
-        type: record.type
+        type: record.type,
+        personnes: record.personnes,
+        menu1Qty: record.menu1Qty,
+        menu2Qty: record.menu2Qty,
+        remaining: eventRemainingAfter
       });
     }
 
@@ -201,7 +298,10 @@ module.exports = async (req, res) => {
       if (!trackId || !token) {
         return res.status(404).json({ error: 'notfound', message: 'Suivi introuvable.' });
       }
-      const raw = await redis(['HGET', 'orders', trackId]);
+      let raw = await redis(['HGET', 'orders', trackId]);
+      if (!raw) {
+        raw = await redis(['HGET', EVENT_HASH, trackId]);
+      }
       if (!raw) {
         return res.status(404).json({ error: 'notfound', message: 'Suivi introuvable.' });
       }
@@ -216,6 +316,8 @@ module.exports = async (req, res) => {
         date: order.date,
         heure: order.heure,
         personnes: order.personnes || null,
+        menu1Qty: order.menu1Qty || 0,
+        menu2Qty: order.menu2Qty || 0,
         total: Number(order.total || 0),
         items: Array.isArray(order.items)
           ? order.items.map((it) => ({
@@ -269,15 +371,37 @@ module.exports = async (req, res) => {
         return res.status(400).json({ error: 'invalid', message: 'Statut invalide.' });
       }
 
-      const raw = await redis(['HGET', 'orders', id]);
+      let raw = await redis(['HGET', 'orders', id]);
+      let foundInOrders = Boolean(raw);
+      if (!raw) {
+        raw = await redis(['HGET', EVENT_HASH, id]);
+      }
       if (!raw) {
         return res.status(404).json({ error: 'notfound', message: 'Commande introuvable.' });
       }
 
       const order = JSON.parse(raw);
+
+      // Si on réactive une réservation du 31 annulée, vérifier la limite de 70 places
+      if (order.type === 'event31' && order.status === 'cancelled' && status !== 'cancelled') {
+        const list = await loadEventReservations();
+        const summary = summarizeEvent(list);
+        if (summary.booked + Number(order.personnes || 0) > summary.capacity) {
+          return res.status(409).json({
+            error: 'event_full',
+            message: 'Impossible de réactiver : limite de 70 places atteinte (' + summary.booked + '/70).'
+          });
+        }
+      }
+
       order.status = status;
       order.updatedAt = Date.now();
-      await redis(['HSET', 'orders', order.id, JSON.stringify(order)]);
+      if (foundInOrders) {
+        await redis(['HSET', 'orders', order.id, JSON.stringify(order)]);
+      }
+      if (order.type === 'event31') {
+        await redis(['HSET', EVENT_HASH, order.id, JSON.stringify(order)]);
+      }
       return res.status(200).json({ ok: true, status: order.status });
     }
 
@@ -287,8 +411,9 @@ module.exports = async (req, res) => {
       if (!id) {
         return res.status(400).json({ error: 'invalid', message: 'Identifiant manquant.' });
       }
-      const deleted = await redis(['HDEL', 'orders', id]);
-      if (!deleted) {
+      const d1 = await redis(['HDEL', 'orders', id]);
+      const d2 = await redis(['HDEL', EVENT_HASH, id]);
+      if (!d1 && !d2) {
         return res.status(404).json({ error: 'notfound', message: 'Commande introuvable.' });
       }
       return res.status(200).json({ ok: true });

@@ -69,6 +69,30 @@
 
       <nav class="tabs" id="tabs" aria-label="Statuts"></nav>
       <div class="filters" id="filters" aria-label="Types"></div>
+      <section class="event31-admin" id="event31-panel" hidden>
+        <div class="ev-admin-head">
+          <div>
+            <h2>🎉 Soirée du 31 Décembre (22h – 2h)</h2>
+            <p class="muted" id="ev-admin-sub">Sauvegarde dédiée · limite 70 personnes</p>
+          </div>
+          <div class="ev-admin-actions">
+            <button type="button" class="small gold" id="btn-ev-csv">📥 Exporter Excel (CSV)</button>
+            <button type="button" class="small" id="btn-ev-print">🖨 Imprimer la liste</button>
+          </div>
+        </div>
+        <div class="ev-cap-bar">
+          <div class="ev-cap-labels">
+            <strong id="ev-admin-booked">0 / 70 places réservées</strong>
+            <span id="ev-admin-remaining">70 restantes</span>
+          </div>
+          <div class="ev-cap-track"><div class="ev-cap-fill" id="ev-admin-fill" style="width:0%"></div></div>
+        </div>
+        <div class="ev-kpis">
+          <div><b id="ev-admin-m1">0</b><span>Menu 1 (25 €)</span></div>
+          <div><b id="ev-admin-m2">0</b><span>Menu 2 (30 €)</span></div>
+          <div><b id="ev-admin-rev">0,00 €</b><span>Total prévu</span></div>
+        </div>
+      </section>
       <section id="list"></section>
     </main>
   </div>

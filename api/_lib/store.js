@@ -109,7 +109,9 @@ async function notifyTelegram(order) {
   const chatId = process.env.TELEGRAM_CHAT_ID;
   if (!token || !chatId) return;
 
-  const title = order.type === 'order' ? '🛍 NOUVELLE COMMANDE' : '🍽 NOUVELLE RÉSERVATION';
+  const title = order.type === 'event31'
+    ? '🎉 SOIRÉE 31 DÉCEMBRE'
+    : (order.type === 'order' ? '🛍 NOUVELLE COMMANDE' : '🍽 NOUVELLE RÉSERVATION');
   const dateFr = order.date ? order.date.split('-').reverse().join('/') : '';
   const lines = [
     title + ' ' + order.ref,
@@ -118,10 +120,10 @@ async function notifyTelegram(order) {
     'Pour : ' + dateFr + ' à ' + order.heure
   ];
 
-  if (order.type === 'order') {
+  if (order.type === 'order' || order.type === 'event31') {
     lines.push('---');
     lines.push(order.text);
-    lines.push('Total : ' + formatEur(order.total) + ' (paiement à la caisse)');
+    lines.push('Total : ' + formatEur(order.total) + ' (paiement sur place)');
   } else {
     lines.push('Personnes : ' + (order.personnes || '?'));
   }

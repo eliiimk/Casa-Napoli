@@ -17,6 +17,7 @@
     <p class="lead">Pizzas napolitaines, panuozzo, calzone et pâtes, cuits au feu de bois.</p>
     <div class="pill" id="status">Pizzas au feu de bois à Trappes</div>
     <div class="cta">
+      <a href="#soiree-31" class="cta-event" id="hero-event-cta">Soirée du 31 Décembre</a>
       <a href="#commande">Réserver ou commander</a>
       <a href="#carte">Voir la carte</a>
       <a href="tel:+33188297701">01 88 29 77 01</a>
@@ -35,6 +36,46 @@
     <div class="tabs" role="tablist" id="tabs"></div>
     <div id="lists"></div>
   </main>
+
+  <section class="event31" id="soiree-31" hidden>
+    <div class="event31-in">
+      <div class="event31-poster">
+        <img src="/assets/images/soiree-31-dec.jpg" alt="Affiche Soirée du 31 Décembre à Casa Napoli Trappes : 22h - 2h, DJ Set, Groupe de Reggada et ambiance. Menu 1 à 25€, Menu 2 à 30€." loading="lazy">
+      </div>
+      <div class="event31-panel">
+        <div class="event31-badge">Événement spécial · Places limitées</div>
+        <h2 class="disp">Soirée du 31 Décembre</h2>
+        <p class="event31-sub">22h – 2h · DJ set, groupe de Reggada &amp; ambiance</p>
+
+        <div class="cap-box" id="ev-cap-box">
+          <div class="cap-top">
+            <span id="ev-cap-text">Chargement des places…</span>
+            <strong id="ev-cap-count">– / 70</strong>
+          </div>
+          <div class="cap-track"><div class="cap-fill" id="ev-cap-fill" style="width:0%"></div></div>
+        </div>
+
+        <form id="fevent31" class="fm event31-form">
+          <div class="w ev-menus" id="ev-menus"></div>
+          <div class="w ev-total" id="ev-total">Sélectionnez vos menus : <b>0 personne · 0,00 €</b></div>
+          <label>Nom<input name="nom" required autocomplete="name"></label>
+          <label>Téléphone<input name="tel" type="tel" required autocomplete="tel" placeholder="06 12 34 56 78"></label>
+          <label>Heure d’arrivée
+            <select name="heure" required>
+              <option value="21:30">21:30</option>
+              <option value="22:00" selected>22:00</option>
+              <option value="22:30">22:30</option>
+              <option value="23:00">23:00</option>
+            </select>
+          </label>
+          <label>Remarque (facultatif)<input name="note" maxlength="300" placeholder="Ex : table ensemble, allergie…"></label>
+          <button class="go ev-go" type="submit" id="ev-submit">Réserver ma table pour le 31</button>
+          <p class="w ev-paynote">Paiement sur place le soir même. Confirmation rapide par le restaurant.</p>
+          <div class="st" aria-live="polite"></div>
+        </form>
+      </div>
+    </div>
+  </section>
 
   <section class="menu" id="commande">
     <h2 class="disp">Réserver ou commander</h2>

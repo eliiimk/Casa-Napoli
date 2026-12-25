@@ -28,6 +28,32 @@
     social: {
       instagram: 'https://www.instagram.com/casanapolii78/',
       tiktok: 'https://www.tiktok.com/@casanapoli78'
+    },
+    // Événement temporaire : Soirée du 31 Décembre (mettre enabled: false après le 31/12)
+    event31: {
+      enabled: true,
+      id: 'nye2026',
+      title: 'Soirée du 31 Décembre',
+      date: '2026-12-31',
+      timeLabel: '22h – 2h',
+      arrivalSlots: ['21:30', '22:00', '22:30', '23:00'],
+      tagline: 'DJ set, groupe de Reggada & ambiance',
+      capacity: 70,
+      poster: '/assets/images/soiree-31-dec.jpg',
+      menus: [
+        {
+          id: 'menu1',
+          label: 'Menu 1',
+          price: 25,
+          desc: 'Pizza, pâtes ou panuozzo + boisson + dessert'
+        },
+        {
+          id: 'menu2',
+          label: 'Menu 2',
+          price: 30,
+          desc: 'Entrée + pizza, pâtes ou panuozzo + boisson + dessert'
+        }
+      ]
     }
   };
 
