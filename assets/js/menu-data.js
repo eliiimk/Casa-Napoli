@@ -44,13 +44,10 @@
         orderable: true,
         items: [
           { id: 'antipasti-0', name: 'Burrata', price: 9.50, desc: 'Salade roquette, tomates cerise, burrata' },
-          { id: 'antipasti-1', name: 'Burrata Raddicchio', price: 10.50, desc: 'Burrata, raddicchio, speck de bœuf, huile d’olive' },
           { id: 'antipasti-2', name: 'Burrata al Forno', price: 10.50, desc: 'Burrata, roquette, tomate cerise, huile d’olive' },
           { id: 'antipasti-3', name: 'Burrata Bologna', price: 10.50, desc: 'Mortadelle, burrata, pistache, huile d’olive, basilic' },
           { id: 'antipasti-4', name: 'Focaccia Neapolis', price: 10.50, desc: 'Tomate San Marzano D.O.P, ail, origan, huile d’olive et basilic frais' },
-          { id: 'antipasti-5', name: 'Nizzarda', price: 12.00, desc: 'Salade verte, thon, oignons rouges, olives et tomates cerises' },
-          { id: 'antipasti-6', name: 'César', price: 12.50, desc: 'Salade verte, croûtons de pain, blanc de poulet, tomates cerises, oignons rouges, sauce césar' },
-          { id: 'antipasti-7', name: 'Assaggia (pour 2)', price: 19.90, desc: 'Focaccia tomate huile d’olive ail et mélange de charcuteries et fromages' }
+          { id: 'antipasti-5', name: 'Nizzarda', price: 12.00, desc: 'Salade verte, thon, oignons rouges, olives et tomates cerises' }
         ]
       },
       calzone: {
@@ -69,7 +66,6 @@
         label: 'Pasta',
         orderable: true,
         items: [
-          { id: 'pasta-0', name: 'Cacio e Pepe', price: 12.00, desc: 'Spaghetti, crème de pecorino romano, poivre noir' },
           { id: 'pasta-1', name: 'Scarpariello', price: 13.50, desc: 'Spaghetti, sauce tomates cerises, ail, basilic frais et pecorino' },
           { id: 'pasta-2', name: 'Pollo', price: 13.90, desc: 'Penne, crème fraîche, poulet, champignons frais, parmesan' },
           { id: 'pasta-3', name: 'Salmone', price: 14.90, desc: 'Farfalle, crème fraîche, saumon, parmesan' }
