@@ -2,7 +2,7 @@
   'use strict';
 
   var MENU = {
-    order: ['pizza', 'panuozzo', 'antipasti', 'calzone', 'pasta', 'dolci'],
+    order: ['pizza', 'panuozzo', 'antipasti', 'calzone', 'pasta', 'bibite', 'dolci'],
     categories: {
       pizza: {
         id: 'pizza',
@@ -71,13 +71,34 @@
           { id: 'pasta-3', name: 'Salmone', price: 14.90, desc: 'Farfalle, crème fraîche, saumon, parmesan' }
         ]
       },
+      bibite: {
+        id: 'bibite',
+        label: 'Bibite',
+        orderable: true,
+        items: [
+          { id: 'bibite-0', name: 'Spuma', price: 3.50, desc: 'Aux extraits et arômes naturels · 27,5cl' },
+          { id: 'bibite-1', name: 'Cedrata', price: 3.50, desc: 'À l’extrait naturel de cédrat · 27,5cl' },
+          { id: 'bibite-2', name: 'Gassosa', price: 3.50, desc: 'À l’extrait de citron de Sicile · 27,5cl' },
+          { id: 'bibite-3', name: 'Limone e Zenzero', price: 3.50, desc: 'Avec du jus de citron de Sicile et de l’extrait de gingembre · 27,5cl' },
+          { id: 'bibite-4', name: 'Melograno', price: 3.50, desc: 'Avec 15% de jus de grenade · 27,5cl' },
+          { id: 'bibite-5', name: 'Limonata', price: 3.50, desc: 'Avec 15% de jus de citron de Sicile · 27,5cl' },
+          { id: 'bibite-6', name: 'Mandarino verde', price: 3.50, desc: 'Avec 15% de jus de mandarines de Sicile · 27,5cl' },
+          { id: 'bibite-7', name: 'Mandarino al Limone', price: 3.50, desc: 'Avec 17% de jus de mandarine et de citron de Sicile · 27,5cl' },
+          { id: 'bibite-8', name: 'Arancia rossa', price: 3.50, desc: 'Avec 22% de jus d’oranges rouges de Sicile · 27,5cl' },
+          { id: 'bibite-9', name: 'Aranciata', price: 3.50, desc: 'Avec 22% de jus d’orange de Sicile · 27,5cl' },
+          { id: 'bibite-10', name: 'Thé pesca', price: 3.50, desc: 'Avec infusion de thé noir · 27,5cl' },
+          { id: 'bibite-11', name: 'Thé limone', price: 3.50, desc: 'Avec infusion de thé noir · 27,5cl' },
+          { id: 'bibite-12', name: 'Chinotto', price: 3.50, desc: 'À l’extrait naturel de chinotto · 27,5cl' },
+          { id: 'bibite-13', name: 'Cola', price: 3.50, desc: 'Boisson sans alcool · 27,5cl' }
+        ]
+      },
       dolci: {
         id: 'dolci',
-        label: 'Dolci & Bibite',
-        orderable: false,
+        label: 'Dolci',
+        orderable: true,
         items: [
-          { id: 'dolci-0', name: 'Dessert du jour', price: 4.50, desc: 'Selon disponibilités' },
-          { id: 'dolci-1', name: 'Boissons italiennes', price: 3.50, desc: 'Selon disponibilités' }
+          { id: 'dolci-0', name: 'Tiramisu Lotus', price: 4.50, desc: 'Tiramisu au spéculoos Lotus' },
+          { id: 'dolci-1', name: 'Tiramisu Oreo', price: 4.50, desc: 'Tiramisu à l’Oreo' }
         ]
       }
     }
