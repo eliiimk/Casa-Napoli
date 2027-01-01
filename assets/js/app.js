@@ -8,6 +8,8 @@
   var cart = {};
   var prices = {};
   var acceptingOrders = true;
+  var activeOrderCat = 'pizza';
+  var isOrderMode = false;
 
   function pad(n) {
     return (n < 10 ? '0' : '') + n;
@@ -228,17 +230,128 @@
     return list;
   }
 
+  function getCategoryCount(catId) {
+    var cat = MENU.categories[catId];
+    if (!cat) return 0;
+    return cat.items.reduce(function (sum, item) {
+      return sum + (cart[item.id] || 0);
+    }, 0);
+  }
+
+  function updateOrderCategoryBadges() {
+    var tabsEl = document.getElementById('order-cats');
+    if (!tabsEl) return;
+    tabsEl.querySelectorAll('button').forEach(function (btn) {
+      var catId = btn.dataset.cat;
+      var cat = MENU.categories[catId];
+      var count = getCategoryCount(catId);
+      btn.textContent = cat ? cat.label : catId;
+      if (count > 0) {
+        var badge = document.createElement('span');
+        badge.className = 'cat-badge';
+        badge.textContent = String(count);
+        btn.appendChild(badge);
+      }
+      btn.setAttribute('aria-selected', catId === activeOrderCat ? 'true' : 'false');
+    });
+  }
+
+  function updateCartSummaryList() {
+    var itemsEl = document.getElementById('cart-items');
+    var clearBtn = document.getElementById('btn-clear-cart');
+    if (!itemsEl) return;
+    itemsEl.textContent = '';
+
+    var lines = [];
+    MENU.order.forEach(function (catId) {
+      var cat = MENU.categories[catId];
+      if (!cat || !cat.orderable) return;
+      cat.items.forEach(function (item) {
+        var qty = cart[item.id] || 0;
+        if (qty > 0) {
+          lines.push({ label: cat.label + ' ' + item.name, qty: qty, total: qty * item.price });
+        }
+      });
+    });
+
+    if (clearBtn) clearBtn.hidden = lines.length === 0;
+
+    if (!lines.length) {
+      var empty = document.createElement('p');
+      empty.className = 'cart-empty';
+      empty.textContent = 'Ajoutez un ou plusieurs plats ci-dessus pour composer votre commande.';
+      itemsEl.appendChild(empty);
+      return;
+    }
+
+    lines.forEach(function (entry) {
+      var row = document.createElement('div');
+      row.className = 'cart-line';
+
+      var left = document.createElement('span');
+      left.className = 'cart-line-name';
+      var q = document.createElement('span');
+      q.className = 'cart-line-qty';
+      q.textContent = entry.qty + '×';
+      left.appendChild(q);
+      left.append(' ' + entry.label);
+
+      var right = document.createElement('span');
+      right.className = 'cart-line-price';
+      right.textContent = eur(entry.total);
+
+      row.appendChild(left);
+      row.appendChild(right);
+      itemsEl.appendChild(row);
+    });
+  }
+
+  function updateMiniCart() {
+    var bar = document.getElementById('mini-cart');
+    if (!bar) return;
+    var count = getCartCount();
+    if (!isOrderMode || count === 0) {
+      bar.hidden = true;
+      return;
+    }
+    var summary = document.getElementById('cart-summary-step');
+    if (summary) {
+      var rect = summary.getBoundingClientRect();
+      if (rect.top < window.innerHeight - 60 && rect.bottom > 0) {
+        bar.hidden = true;
+        return;
+      }
+    }
+    bar.hidden = false;
+    var countEl = document.getElementById('mini-cart-count');
+    var totEl = document.getElementById('mini-cart-total');
+    if (countEl) countEl.textContent = count + (count > 1 ? ' articles' : ' article');
+    if (totEl) totEl.textContent = eur(getCartTotal());
+  }
+
   function updateCartDisplays() {
+    var total = getCartTotal();
+    var count = getCartCount();
     var totalEl = document.getElementById('tot');
-    if (totalEl) totalEl.textContent = eur(getCartTotal());
+    if (totalEl) totalEl.textContent = eur(total);
 
     var ordTab = document.querySelector('#mode button[data-m="o"]');
     if (ordTab) {
-      var count = getCartCount();
       ordTab.textContent = count > 0
         ? 'Commander à emporter (' + count + ')'
         : 'Commander à emporter';
     }
+
+    var submitBtn = document.getElementById('ford-submit');
+    if (submitBtn && !submitBtn.disabled) {
+      submitBtn.textContent = count > 0
+        ? 'Envoyer la commande · ' + eur(total)
+        : 'Envoyer la commande';
+    }
+
+    updateOrderCategoryBadges();
+    updateCartSummaryList();
+    updateMiniCart();
   }
 
   function resetCart() {
@@ -246,35 +359,83 @@
       cart[itemId] = 0;
       var out = document.getElementById('q-' + itemId);
       if (out) out.textContent = '0';
+      var card = document.getElementById('oi-' + itemId);
+      if (card) card.classList.remove('is-selected');
     });
     updateCartDisplays();
   }
 
+  function showOrderCategory(catId) {
+    activeOrderCat = catId;
+    var container = document.getElementById('ol');
+    if (container) {
+      container.querySelectorAll('.order-cat-list').forEach(function (list) {
+        list.hidden = list.dataset.cat !== catId;
+      });
+    }
+    updateOrderCategoryBadges();
+  }
+
   function renderOrderMenu() {
+    var tabsEl = document.getElementById('order-cats');
     var container = document.getElementById('ol');
     if (!container) return;
     container.textContent = '';
+    if (tabsEl) tabsEl.textContent = '';
 
-    MENU.order.forEach(function (catId) {
+    var orderableCats = MENU.order.filter(function (id) {
+      return MENU.categories[id] && MENU.categories[id].orderable;
+    });
+
+    if (orderableCats.length && orderableCats.indexOf(activeOrderCat) === -1) {
+      activeOrderCat = orderableCats[0];
+    }
+
+    orderableCats.forEach(function (catId) {
       var cat = MENU.categories[catId];
-      if (!cat || !cat.orderable) return;
 
-      var heading = document.createElement('h3');
-      heading.className = 'oc';
-      heading.textContent = cat.label;
-      container.appendChild(heading);
+      if (tabsEl) {
+        var tabBtn = document.createElement('button');
+        tabBtn.type = 'button';
+        tabBtn.setAttribute('role', 'tab');
+        tabBtn.dataset.cat = cat.id;
+        tabBtn.textContent = cat.label;
+        tabsEl.appendChild(tabBtn);
+      }
+
+      var list = document.createElement('div');
+      list.className = 'order-cat-list';
+      list.dataset.cat = cat.id;
+      list.hidden = cat.id !== activeOrderCat;
 
       cat.items.forEach(function (item) {
         prices[item.id] = item.price;
 
         var row = document.createElement('div');
         row.className = 'oi';
+        row.id = 'oi-' + item.id;
 
-        var labelWrap = document.createElement('span');
-        labelWrap.textContent = item.name;
-        var priceEl = document.createElement('em');
+        var main = document.createElement('div');
+        main.className = 'oi-main';
+
+        var titleRow = document.createElement('div');
+        titleRow.className = 'oi-title';
+        var nameEl = document.createElement('span');
+        nameEl.className = 'oi-name';
+        nameEl.textContent = item.name;
+        var priceEl = document.createElement('span');
+        priceEl.className = 'oi-price';
         priceEl.textContent = eur(item.price);
-        labelWrap.appendChild(priceEl);
+        titleRow.appendChild(nameEl);
+        titleRow.appendChild(priceEl);
+        main.appendChild(titleRow);
+
+        if (item.desc) {
+          var descEl = document.createElement('p');
+          descEl.className = 'oi-desc';
+          descEl.textContent = item.desc;
+          main.appendChild(descEl);
+        }
 
         var qtyWrap = document.createElement('span');
         qtyWrap.className = 'q';
@@ -301,11 +462,20 @@
         qtyWrap.appendChild(out);
         qtyWrap.appendChild(plusBtn);
 
-        row.appendChild(labelWrap);
+        row.appendChild(main);
         row.appendChild(qtyWrap);
-        container.appendChild(row);
+        list.appendChild(row);
       });
+
+      container.appendChild(list);
     });
+
+    if (tabsEl) {
+      tabsEl.addEventListener('click', function (event) {
+        var btn = event.target.closest('button');
+        if (btn && btn.dataset.cat) showOrderCategory(btn.dataset.cat);
+      });
+    }
 
     container.addEventListener('click', function (event) {
       var btn = event.target.closest('button');
@@ -315,8 +485,26 @@
       cart[itemId] = nextQty;
       var out = document.getElementById('q-' + itemId);
       if (out) out.textContent = String(nextQty);
+      var card = document.getElementById('oi-' + itemId);
+      if (card) card.classList.toggle('is-selected', nextQty > 0);
       updateCartDisplays();
     });
+
+    var clearBtn = document.getElementById('btn-clear-cart');
+    if (clearBtn) {
+      clearBtn.addEventListener('click', resetCart);
+    }
+
+    var miniGo = document.getElementById('mini-cart-go');
+    if (miniGo) {
+      miniGo.addEventListener('click', function () {
+        var target = document.getElementById('cart-summary-step');
+        if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+    }
+
+    window.addEventListener('scroll', updateMiniCart, { passive: true });
+    updateCartDisplays();
   }
 
   // Affichage des retours (confirmation ou erreur)
@@ -465,6 +653,7 @@
       .finally(function () {
         btn.disabled = !acceptingOrders;
         btn.textContent = originalText;
+        updateCartDisplays();
       });
   }
 
@@ -551,6 +740,7 @@
         showError(fo, 'Ajoutez au moins un plat à votre commande avant d’envoyer.', []);
         return;
       }
+      if (!fo.reportValidity()) return;
 
       var lines = [];
       MENU.order.forEach(function (catId) {
@@ -598,11 +788,13 @@
         var btn = event.target.closest('button');
         if (!btn) return;
         var isResa = btn.dataset.m === 'r';
+        isOrderMode = !isResa;
         fr.hidden = !isResa;
         fo.hidden = isResa;
         modeEl.querySelectorAll('button').forEach(function (x) {
           x.setAttribute('aria-selected', x === btn ? 'true' : 'false');
         });
+        updateMiniCart();
       });
     }
   }

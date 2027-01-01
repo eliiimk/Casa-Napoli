@@ -36,9 +36,11 @@
     <div id="lists"></div>
   </main>
 
-  <section class="menu" id="commande">
-    <h2 class="disp">Réserver ou commander</h2>
-    <p class="note">Pas de paiement en ligne : vous payez à la caisse, à votre arrivée. Suivez ensuite votre commande en direct pour savoir dès qu’elle est prête.</p>
+  <section class="menu order-section" id="commande">
+    <div class="section-head">
+      <h2 class="disp">Réserver ou commander</h2>
+      <p class="note">Aucun paiement en ligne : vous réglez directement à la caisse. Un lien de suivi en direct vous est fourni dès l’envoi.</p>
+    </div>
 
     <div class="pause-banner" id="last-track-banner" hidden>
       <strong>Suivi en cours</strong>
@@ -50,39 +52,99 @@
       <span id="pause-message"></span>
     </div>
 
-    <div class="tabs sw" id="mode">
-      <button type="button" data-m="r" aria-selected="true">Réserver une table</button>
-      <button type="button" data-m="o" aria-selected="false">Commander à emporter</button>
+    <div class="order-shell">
+      <div class="mode-switch" id="mode" role="tablist" aria-label="Choisir un mode">
+        <button type="button" role="tab" data-m="r" aria-selected="true">Réserver une table</button>
+        <button type="button" role="tab" data-m="o" aria-selected="false">Commander à emporter</button>
+      </div>
+
+      <form id="fres" class="fm">
+        <fieldset class="form-step">
+          <legend class="step-head"><span class="step-num">1</span><span>Votre table</span></legend>
+          <div class="field-grid field-grid-3">
+            <label>Date<input name="date" type="date" required></label>
+            <label>Heure<select name="heure" required></select></label>
+            <label>Personnes
+              <select name="n">
+                <option value="1">1 personne</option>
+                <option value="2" selected>2 personnes</option>
+                <option value="3">3 personnes</option>
+                <option value="4">4 personnes</option>
+                <option value="5">5 personnes</option>
+                <option value="6">6 personnes</option>
+                <option value="7">7 personnes</option>
+                <option value="8">8 personnes</option>
+                <option value="9">9 personnes</option>
+                <option value="10">10 personnes</option>
+              </select>
+            </label>
+          </div>
+        </fieldset>
+
+        <fieldset class="form-step">
+          <legend class="step-head"><span class="step-num">2</span><span>Vos coordonnées</span></legend>
+          <div class="field-grid field-grid-2">
+            <label>Nom<input name="nom" required autocomplete="name" placeholder="Votre nom"></label>
+            <label>Téléphone<input name="tel" type="tel" required autocomplete="tel" placeholder="06 12 34 56 78"></label>
+            <label class="span-full">Remarque (facultatif)<input name="note" maxlength="300" placeholder="Ex : anniversaire, chaise haute, allergie…"></label>
+          </div>
+        </fieldset>
+
+        <div class="form-footer">
+          <button class="go" type="submit">Envoyer la demande de réservation</button>
+          <p class="form-reassure">Confirmation rapide par le restaurant · Paiement sur place</p>
+        </div>
+        <div class="st" aria-live="polite"></div>
+      </form>
+
+      <form id="ford" class="fm" hidden novalidate>
+        <fieldset class="form-step">
+          <legend class="step-head"><span class="step-num">1</span><span>Choisissez vos plats</span></legend>
+          <div class="order-cats" id="order-cats" role="tablist" aria-label="Catégories à commander"></div>
+          <div id="ol"></div>
+        </fieldset>
+
+        <fieldset class="form-step cart-step" id="cart-summary-step">
+          <div class="cart-head">
+            <legend class="step-head"><span class="step-num">2</span><span>Votre panier</span></legend>
+            <button type="button" class="btn-clear" id="btn-clear-cart" hidden>Vider</button>
+          </div>
+          <div id="cart-items" class="cart-items">
+            <p class="cart-empty">Ajoutez un ou plusieurs plats ci-dessus pour composer votre commande.</p>
+          </div>
+          <div class="cart-total-row">
+            <span>Total à payer à la caisse</span>
+            <b id="tot">0,00 €</b>
+          </div>
+        </fieldset>
+
+        <fieldset class="form-step">
+          <legend class="step-head"><span class="step-num">3</span><span>Retrait et coordonnées</span></legend>
+          <div class="field-grid field-grid-2">
+            <label>Date de retrait<input name="date" type="date" required></label>
+            <label>Heure de retrait<select name="heure" required></select></label>
+            <label>Nom<input name="nom" required autocomplete="name" placeholder="Votre nom"></label>
+            <label>Téléphone<input name="tel" type="tel" required autocomplete="tel" placeholder="06 12 34 56 78"></label>
+            <label class="span-full">Remarque (facultatif)<input name="note" maxlength="300" placeholder="Ex : sans oignons, bien cuite, allergie…"></label>
+          </div>
+        </fieldset>
+
+        <div class="form-footer">
+          <button class="go" type="submit" id="ford-submit">Envoyer la commande</button>
+          <p class="form-reassure">Paiement à la caisse au retrait · Suivi en direct inclus</p>
+        </div>
+        <div class="st" aria-live="polite"></div>
+      </form>
     </div>
-
-    <form id="fres" class="fm">
-      <label>Nom<input name="nom" required autocomplete="name"></label>
-      <label>Téléphone<input name="tel" type="tel" required autocomplete="tel" placeholder="06 12 34 56 78"></label>
-      <label>Date<input name="date" type="date" required></label>
-      <label>Heure<select name="heure" required></select></label>
-      <label>Personnes
-        <select name="n">
-          <option>1</option><option>2</option><option>3</option><option>4</option><option>5</option>
-          <option>6</option><option>7</option><option>8</option><option>9</option><option>10</option>
-        </select>
-      </label>
-      <label>Remarque (facultatif)<input name="note" maxlength="300"></label>
-      <button class="go" type="submit">Envoyer la demande de réservation</button>
-      <div class="st" aria-live="polite"></div>
-    </form>
-
-    <form id="ford" class="fm" hidden>
-      <div class="w" id="ol"></div>
-      <div class="w tot">Total : <b id="tot">0,00 €</b>, à payer à la caisse</div>
-      <label>Nom<input name="nom" required autocomplete="name"></label>
-      <label>Téléphone<input name="tel" type="tel" required autocomplete="tel" placeholder="06 12 34 56 78"></label>
-      <label>Date de retrait<input name="date" type="date" required></label>
-      <label>Heure de retrait<select name="heure" required></select></label>
-      <label class="w">Remarque (facultatif)<input name="note" maxlength="300"></label>
-      <button class="go" type="submit">Envoyer la commande</button>
-      <div class="st" aria-live="polite"></div>
-    </form>
   </section>
+
+  <div class="mini-cart" id="mini-cart" hidden>
+    <div class="mini-cart-info">
+      <span id="mini-cart-count">0 article</span>
+      <strong id="mini-cart-total">0,00 €</strong>
+    </div>
+    <button type="button" id="mini-cart-go">Finaliser ↓</button>
+  </div>
 
   <section class="infos" id="infos">
     <div class="in">
