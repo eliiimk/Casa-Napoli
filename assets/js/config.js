@@ -17,7 +17,7 @@
     slotStepMinutes: 30,
     // Plages horaires en minutes depuis minuit (ex: 660 = 11h00, 1500 = 01h00 J+1)
     hours: {
-      0: [[660, 1440]],             // Dimanche : 11h-00h
+      0: [[900, 1440]],             // Dimanche : 15h-00h
       1: [],                        // Lundi : Fermé
       2: [[660, 900], [1080, 1440]], // Mardi : 11h-15h, 18h-00h
       3: [[660, 900], [1080, 1440]], // Mercredi : 11h-15h, 18h-00h
