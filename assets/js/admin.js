@@ -10,7 +10,6 @@
     ['new', 'À traiter'],
     ['confirmed', 'En préparation'],
     ['ready', 'Prêtes'],
-    ['event31', '🎉 31 Déc'],
     ['done', 'Terminées']
   ];
 
@@ -25,15 +24,6 @@
     tab: 'new',
     filter: 'all',
     orders: [],
-    event31: {
-      capacity: 70,
-      booked: 0,
-      remaining: 70,
-      menu1Count: 0,
-      menu2Count: 0,
-      totalRevenue: 0,
-      reservations: []
-    },
     acceptingOrders: true,
     seenNewIds: null,
     soundEnabled: localStorage.getItem(SOUND_KEY) !== '0',
@@ -432,13 +422,9 @@
         state.orders.forEach(function (o) {
           if (o.id === id) o.status = nextStatus;
         });
-        state.event31.reservations.forEach(function (o) {
-          if (o.id === id) o.status = nextStatus;
-        });
         renderAll();
         showBanner('');
         loadOrders();
-        loadEvent31();
       })
       .catch(function (err) {
         showBanner(err.message || 'Erreur lors de la mise à jour.', 'err');
@@ -462,11 +448,9 @@
       })
       .then(function () {
         state.orders = state.orders.filter(function (o) { return o.id !== id; });
-        state.event31.reservations = state.event31.reservations.filter(function (o) { return o.id !== id; });
         renderAll();
         showBanner('');
         loadOrders();
-        loadEvent31();
       })
       .catch(function (err) {
         showBanner(err.message || 'Erreur lors de la suppression.', 'err');
@@ -678,133 +662,22 @@
     $('stat-revenue').textContent = eur(revenueToday);
   }
 
-  function renderEvent31Panel() {
-    var panel = $('event31-panel');
-    if (!panel) return;
-    var isEvTab = state.tab === 'event31';
-    panel.hidden = !isEvTab;
-    $('filters').hidden = isEvTab;
-    if (!isEvTab) return;
-
-    var ev = state.event31;
-    var cap = Number(ev.capacity) || 70;
-    var booked = Number(ev.booked) || 0;
-    var rem = Number(ev.remaining) || 0;
-    var pct = Math.min(100, Math.round((booked / cap) * 100));
-
-    $('ev-admin-booked').textContent = booked + ' / ' + cap + ' places réservées';
-    $('ev-admin-remaining').textContent = rem === 0 ? 'COMPLET' : rem + (rem > 1 ? ' restantes' : ' restante');
-    $('ev-admin-fill').style.width = pct + '%';
-    $('ev-admin-m1').textContent = String(ev.menu1Count || 0);
-    $('ev-admin-m2').textContent = String(ev.menu2Count || 0);
-    $('ev-admin-rev').textContent = eur(ev.totalRevenue || 0);
-  }
-
-  function exportEvent31Csv() {
-    var rows = state.event31.reservations || [];
-    var header = ['Ref', 'Statut', 'Nom', 'Telephone', 'Heure', 'Personnes', 'Menu 1 (25€)', 'Menu 2 (30€)', 'Total (€)', 'Remarque', 'Enregistre le'];
-    function esc(v) {
-      return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
-    }
-    var statusLabels = { new: 'A traiter', confirmed: 'Confirmee', ready: 'Confirmee', done: 'Terminee', cancelled: 'Annulee' };
-    var lines = [header.map(esc).join(';')];
-    rows.forEach(function (r) {
-      lines.push([
-        r.ref || '',
-        statusLabels[r.status] || r.status,
-        r.nom || '',
-        r.tel || '',
-        r.heure || '',
-        r.personnes || 0,
-        r.menu1Qty || 0,
-        r.menu2Qty || 0,
-        Number(r.total || 0).toFixed(2).replace('.', ','),
-        r.note || '',
-        r.t ? new Date(r.t).toLocaleString('fr-FR') : ''
-      ].map(esc).join(';'));
-    });
-
-    var csv = '\uFEFF' + lines.join('\r\n');
-    var blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    var url = URL.createObjectURL(blob);
-    var a = document.createElement('a');
-    a.href = url;
-    a.download = 'reservations-31-decembre-casa-napoli.csv';
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
-  }
-
-  function printEvent31List() {
-    var box = $('print-ticket');
-    if (!box) return;
-    box.className = 'wide';
-    box.textContent = '';
-
-    var h = document.createElement('h2');
-    h.textContent = 'CASA NAPOLI — SOIRÉE DU 31 DÉCEMBRE';
-    box.appendChild(h);
-
-    var ev = state.event31;
-    var sub = document.createElement('div');
-    sub.className = 'p-sub';
-    sub.textContent = ev.booked + ' / ' + ev.capacity + ' places · Menu 1 : ' + ev.menu1Count +
-      ' · Menu 2 : ' + ev.menu2Count + ' · Total : ' + eur(ev.totalRevenue);
-    box.appendChild(sub);
-
-    var table = document.createElement('table');
-    table.className = 'ev-print-table';
-    var thead = document.createElement('thead');
-    var hrow = document.createElement('tr');
-    ['✓', 'Réf', 'Nom', 'Tél', 'Heure', 'Pers.', 'M1', 'M2', 'Total', 'Remarque'].forEach(function (label) {
-      var th = document.createElement('th');
-      th.textContent = label;
-      hrow.appendChild(th);
-    });
-    thead.appendChild(hrow);
-    table.appendChild(thead);
-
-    var tbody = document.createElement('tbody');
-    var active = (ev.reservations || []).filter(function (r) { return r.status !== 'cancelled'; });
-    active.sort(function (a, b) { return String(a.heure || '').localeCompare(String(b.heure || '')); });
-    active.forEach(function (r) {
-      var tr = document.createElement('tr');
-      ['☐', r.ref || '', r.nom || '', r.tel || '', r.heure || '', r.personnes || 0, r.menu1Qty || 0, r.menu2Qty || 0, eur(r.total), r.note || ''].forEach(function (val) {
-        var td = document.createElement('td');
-        td.textContent = String(val);
-        tr.appendChild(td);
-      });
-      tbody.appendChild(tr);
-    });
-    table.appendChild(tbody);
-    box.appendChild(table);
-
-    window.print();
-    box.className = '';
-  }
-
   function renderTabs() {
     var tabsEl = $('tabs');
     tabsEl.textContent = '';
     TABS.forEach(function (pair) {
       var id = pair[0];
       var label = pair[1];
-      var count = id === 'event31'
-        ? (state.event31.booked || 0)
-        : state.orders.filter(function (o) {
-            return matchesTab(o, id) && matchesFilter(o);
-          }).length;
+      var count = state.orders.filter(function (o) {
+        return matchesTab(o, id) && matchesFilter(o);
+      }).length;
       var btn = document.createElement('button');
       btn.type = 'button';
-      btn.textContent = id === 'event31'
-        ? label + ' (' + count + '/' + (state.event31.capacity || 70) + ')'
-        : label + ' (' + count + ')';
+      btn.textContent = label + ' (' + count + ')';
       btn.setAttribute('aria-pressed', state.tab === id ? 'true' : 'false');
       btn.addEventListener('click', function () {
         state.tab = id;
         renderTabs();
-        renderEvent31Panel();
         renderList();
       });
       tabsEl.appendChild(btn);
@@ -832,18 +705,14 @@
   function renderList() {
     var listEl = $('list');
     listEl.textContent = '';
-    var filtered = state.tab === 'event31'
-      ? (state.event31.reservations || [])
-      : state.orders.filter(function (o) {
-          return matchesTab(o, state.tab) && matchesFilter(o);
-        });
+    var filtered = state.orders.filter(function (o) {
+      return matchesTab(o, state.tab) && matchesFilter(o);
+    });
 
     if (!filtered.length) {
       var empty = document.createElement('p');
       empty.className = 'muted';
-      empty.textContent = state.tab === 'event31'
-        ? 'Aucune réservation pour la soirée du 31 décembre pour le moment.'
-        : 'Rien ici pour le moment.';
+      empty.textContent = 'Rien ici pour le moment.';
       listEl.appendChild(empty);
       return;
     }
@@ -856,26 +725,11 @@
   function renderAll() {
     renderStats();
     renderTabs();
-    renderEvent31Panel();
     renderList();
     updatePauseButton();
     syncAlarm();
     var newCount = state.orders.filter(function (o) { return o.status === 'new'; }).length;
     document.title = (newCount ? '(' + newCount + ') ' : '') + 'Casa Napoli – Admin';
-  }
-
-  function loadEvent31() {
-    if (!state.pw) return;
-    api('/api/event31?admin=1', 'GET')
-      .then(function (res) { return res.ok ? res.json() : null; })
-      .then(function (data) {
-        if (!data) return;
-        state.event31 = data;
-        renderTabs();
-        renderEvent31Panel();
-        if (state.tab === 'event31') renderList();
-      })
-      .catch(function () {});
   }
 
   function loadSettings() {
@@ -978,18 +832,13 @@
     savePassword(value, $('remember').checked);
     $('err').textContent = '';
     loadOrders();
-    loadEvent31();
     loadSettings();
   });
 
   $('btn-refresh').addEventListener('click', function () {
     loadOrders();
-    loadEvent31();
     loadSettings();
   });
-
-  $('btn-ev-csv').addEventListener('click', exportEvent31Csv);
-  $('btn-ev-print').addEventListener('click', printEvent31List);
 
   $('btn-sound').addEventListener('click', function () {
     state.soundEnabled = !state.soundEnabled;
@@ -1046,7 +895,6 @@
 
   if (state.pw) {
     loadOrders();
-    loadEvent31();
     loadSettings();
   } else {
     showLogin('');
@@ -1054,9 +902,6 @@
 
   // Actualisation automatique toutes les 12 secondes
   setInterval(function () {
-    if (!$('app').hidden) {
-      loadOrders();
-      loadEvent31();
-    }
+    if (!$('app').hidden) loadOrders();
   }, REFRESH_MS);
 })();

@@ -29,9 +29,9 @@
       instagram: 'https://www.instagram.com/casanapolii78/',
       tiktok: 'https://www.tiktok.com/@casanapoli78'
     },
-    // Événement temporaire : Soirée du 31 Décembre (mettre enabled: false après le 31/12)
+    // Événement temporaire : Soirée du 31 Décembre (désactivé après le 31/12)
     event31: {
-      enabled: true,
+      enabled: false,
       id: 'nye2026',
       title: 'Soirée du 31 Décembre',
       date: '2026-12-31',
