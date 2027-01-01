@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120" role="img" aria-label="Logo Casa Napoli Trappes">
+  <defs>
+    <radialGradient id="fire" cx="50%" cy="88%" r="68%">
+      <stop offset="0%" stop-color="#ffe599"/>
+      <stop offset="38%" stop-color="#f08a24"/>
+      <stop offset="78%" stop-color="#9b2f0b"/>
+      <stop offset="100%" stop-color="#2c0d03"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ffe08a"/>
+      <stop offset="100%" stop-color="#c98827"/>
+    </linearGradient>
+    <clipPath id="arch">
+      <path d="M31 82V58a29 29 0 0 1 58 0v24z"/>
+    </clipPath>
+  </defs>
+
+  <!-- Médaillon vert napolitain -->
+  <circle cx="60" cy="60" r="58" fill="#0a1d0e" stroke="url(#gold)" stroke-width="3"/>
+  <circle cx="60" cy="60" r="52" fill="none" stroke="#2c5c39" stroke-width="1.2" stroke-opacity="0.85"/>
+
+  <!-- Voûte du four à bois -->
+  <path d="M25 84V57a35 35 0 0 1 70 0v27z" fill="#1c4a29" stroke="url(#gold)" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M31 82V58a29 29 0 0 1 58 0v24z" fill="url(#fire)"/>
+
+  <!-- Flamme centrale -->
+  <g clip-path="url(#arch)">
+    <path d="M60 44c5 8 11 14 11 22a11 11 0 0 1-22 0c0-8 6-14 11-22z" fill="#ffd978" fill-opacity="0.82"/>
+    <path d="M60 55c3 5 6 8 6 13a6 6 0 0 1-12 0c0-5 3-8 6-13z" fill="#fff4c4" fill-opacity="0.9"/>
+  </g>
+
+  <!-- Sole du four -->
+  <rect x="20" y="82" width="80" height="7" rx="3.5" fill="#2c5c39" stroke="url(#gold)" stroke-width="1.4"/>
+
+  <!-- Initiales CN -->
+  <text x="60" y="103" text-anchor="middle" fill="#f2ecdc" font-family="Georgia, 'Times New Roman', serif" font-size="13" font-weight="700" letter-spacing="3.5">CN</text>
+</svg>

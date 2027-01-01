@@ -76,6 +76,13 @@ body {
   line-height: .9;
 }
 
+.suivi-logo {
+  display: block;
+  margin: 0 auto 10px;
+  border-radius: 50%;
+  box-shadow: 0 6px 20px rgba(240, 138, 36, .25);
+}
+
 .sub {
   color: var(--ember);
   font-weight: 600;

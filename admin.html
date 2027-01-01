@@ -6,12 +6,17 @@
   <meta name="robots" content="noindex, nofollow">
   <meta name="theme-color" content="#0b190e">
   <title>Casa Napoli – Admin</title>
+  <link rel="icon" type="image/svg+xml" href="/assets/images/logo.svg">
+  <link rel="apple-touch-icon" href="/assets/images/logo.svg">
   <link rel="stylesheet" href="/assets/css/admin.css">
 </head>
 <body>
   <div class="wrap">
     <section id="login" class="login-card" hidden>
-      <h1>Casa Napoli – Admin</h1>
+      <div class="login-brand">
+        <img class="admin-logo" src="/assets/images/logo.svg" width="52" height="52" alt="Logo Casa Napoli">
+        <h1>Casa Napoli – Admin</h1>
+      </div>
       <p class="muted">Espace réservé à l’équipe pour suivre les commandes et réservations.</p>
       <form id="login-form" class="login-form">
         <input id="pw" type="password" autocomplete="current-password" placeholder="Mot de passe admin" required>
@@ -26,11 +31,14 @@
 
     <main id="app" hidden>
       <header class="top">
-        <div class="brand">
-          <h1>Casa Napoli – Admin</h1>
-          <div class="live">
-            <span class="dot" id="live-dot"></span>
-            <span id="live-text">Connexion…</span>
+        <div class="brand-row">
+          <img class="admin-logo" src="/assets/images/logo.svg" width="44" height="44" alt="Logo Casa Napoli">
+          <div class="brand">
+            <h1>Casa Napoli – Admin</h1>
+            <div class="live">
+              <span class="dot" id="live-dot"></span>
+              <span id="live-text">Connexion…</span>
+            </div>
           </div>
         </div>
         <button type="button" class="small" id="btn-logout">Déconnexion</button>

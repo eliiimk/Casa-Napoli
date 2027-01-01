@@ -53,8 +53,24 @@ body {
 }
 
 .login-card h1 {
-  margin: 0 0 6px;
+  margin: 0;
   font-size: 24px;
+}
+
+.login-brand, .brand-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.login-brand {
+  margin-bottom: 10px;
+}
+
+.admin-logo {
+  border-radius: 50%;
+  flex: none;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .28);
 }
 
 .login-form {
